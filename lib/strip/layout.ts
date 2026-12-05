@@ -22,6 +22,10 @@ const GUTTER = 100;
 const TASKBAR_GAP = 80;
 const BOTTOM = 60;
 const PAD = 40; // taskbar inner padding
+/** The Vermilion stripe drawn across the top of the taskbar (lib/strip/compose.ts). */
+export const TASKBAR_STRIPE = { inset: 6, h: 8 } as const;
+const LOGO_CLEAR = 42; // stripe -> logo clear space (~ logo cap height)
+const LOGO_TOP = TASKBAR_STRIPE.inset + TASKBAR_STRIPE.h + LOGO_CLEAR; // 56
 const LOGO_H = 120; // >= 48 px: brand minimum for the strip
 const LOGO_W = Math.round((LOGO_H * 2050) / 522);
 
@@ -37,7 +41,7 @@ export function stripLayout(): StripLayout {
   }
   const taskY = y - GUTTER + TASKBAR_GAP;
   const taskbar: Rect = { x: MARGIN, y: taskY, w: PHOTO_W, h: H - BOTTOM - taskY };
-  const logo: Rect = { x: taskbar.x + PAD, y: taskbar.y + PAD, w: LOGO_W, h: LOGO_H };
+  const logo: Rect = { x: taskbar.x + PAD, y: taskbar.y + LOGO_TOP, w: LOGO_W, h: LOGO_H };
   // Name and date sit below the logo with >= 40 px clearance (16 px minimum).
   const rowY = logo.y + logo.h + PAD;
   const rowH = taskbar.y + taskbar.h - PAD - rowY;

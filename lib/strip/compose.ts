@@ -4,7 +4,7 @@ import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { coverCrop } from './capture';
 import { retroFont } from './drawWindow';
-import { stripLayout, type Rect } from './layout';
+import { stripLayout, TASKBAR_STRIPE, type Rect } from './layout';
 
 // Win9x chrome only (matches drawWindow.ts).
 const SILVER_LIGHT = '#e4e6e8';
@@ -136,7 +136,7 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   ctx.fillRect(t.x, t.y, t.w, t.h);
   bevel(ctx, t, 6);
   ctx.fillStyle = BRAND.vermilion;
-  ctx.fillRect(t.x + 6, t.y + 6, t.w - 12, 8);
+  ctx.fillRect(t.x + TASKBAR_STRIPE.inset, t.y + TASKBAR_STRIPE.inset, t.w - TASKBAR_STRIPE.inset * 2, TASKBAR_STRIPE.h);
 
   if (logo) ctx.drawImage(logo, L.logo.x, L.logo.y, L.logo.w, L.logo.h);
   else console.warn('strip: logo failed to load, composing without it');

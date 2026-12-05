@@ -40,6 +40,8 @@ export function Logo({ variant = 'white', height }: LogoProps) {
       width={w}
       height={h}
       priority
+      // Brand asset: serve the official PNG pixel-exact, never recompressed.
+      unoptimized
       style={{
         height: h,
         width: w,

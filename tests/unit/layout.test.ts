@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stripLayout, type Rect } from '@/lib/strip/layout';
+import { stripLayout, TASKBAR_STRIPE, type Rect } from '@/lib/strip/layout';
 
 const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -29,6 +29,17 @@ describe('stripLayout', () => {
   it('puts the taskbar at the bottom, clear of photos', () => {
     expect(L.taskbar.y).toBeGreaterThan(L.photos[2].y + L.photos[2].h);
     expect(3600 - (L.taskbar.y + L.taskbar.h)).toBeLessThan(L.taskbar.y - (L.photos[2].y + L.photos[2].h) + 1);
+  });
+  it('keeps >= 40 px clear space between the Vermilion taskbar stripe and the logo (M8)', () => {
+    const stripeBottom = L.taskbar.y + TASKBAR_STRIPE.inset + TASKBAR_STRIPE.h;
+    expect(L.logo.y - stripeBottom).toBeGreaterThanOrEqual(40);
+  });
+  it('keeps name and date rows inside the taskbar and the canvas after the logo moved down', () => {
+    for (const r of [L.name, L.date]) {
+      expect(r.h).toBeGreaterThanOrEqual(120);
+      expect(inside(r, canvas)).toBe(true);
+      expect(r.y).toBeGreaterThanOrEqual(L.logo.y + L.logo.h + 40);
+    }
   });
   it('keeps the logo >= 48 px tall, inside the taskbar, 16 px from other content', () => {
     expect(L.logo.h).toBeGreaterThanOrEqual(48);
