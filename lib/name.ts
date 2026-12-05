@@ -1,12 +1,12 @@
 import { CONFIG } from '@/lib/config';
 
 export function sanitizeName(raw: string): string {
-  return raw
+  const cleaned = raw
+    .replace(/[\uFE00-\uFE0F\u{E0100}-\u{E01EF}\p{Cf}\p{Me}]/gu, '')
     .replace(/[^\p{L}\p{M}\p{N}\s.\-_']/gu, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, CONFIG.nameMax)
     .trim();
+  return Array.from(cleaned).slice(0, CONFIG.nameMax).join('').trim();
 }
 
 export function fileSafeName(name: string): string {

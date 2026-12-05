@@ -14,6 +14,9 @@ describe('reducer', () => {
     const s = reducer(initialState, { type: 'SUBMIT_NAME', name: '  ' });
     expect(s).toBe(initialState);
   });
+  it('emoji-only name stays on name', () => {
+    expect(reducer(initialState, { type: 'SUBMIT_NAME', name: '\u2764\uFE0F' })).toBe(initialState);
+  });
   it('valid name moves to shoot', () => {
     expect(shooting()).toMatchObject({ screen: 'shoot', sessionId: 1, name: 'Raff', running: false });
   });
