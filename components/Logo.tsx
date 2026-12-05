@@ -14,18 +14,35 @@ type LogoProps = {
 export function Logo({ variant = 'white', height }: LogoProps) {
   const h = Math.max(LOGO_MIN_HEIGHT, height);
   const w = Math.round((h * SRC_W) / SRC_H);
+  const alt = 'Beyond The Visual by Soorai';
+  if (variant === 'black') {
+    // Solid Obsidian silhouette: the PNG's alpha is used as a mask over a flat fill.
+    const mask = 'url(/brand/btv-logo-white.png) center / 100% 100% no-repeat';
+    return (
+      <span
+        role="img"
+        aria-label={alt}
+        style={{
+          display: 'inline-block',
+          height: h,
+          width: w,
+          backgroundColor: 'var(--obsidian)',
+          mask,
+          WebkitMask: mask,
+        }}
+      />
+    );
+  }
   return (
     <Image
       src="/brand/btv-logo-white.png"
-      alt="Beyond The Visual by Soorai"
+      alt={alt}
       width={w}
       height={h}
       priority
       style={{
         height: h,
         width: w,
-        // Turns the white PNG into a solid near-Obsidian (#111114) silhouette.
-        filter: variant === 'black' ? 'brightness(0) invert(0.07)' : undefined,
       }}
     />
   );
