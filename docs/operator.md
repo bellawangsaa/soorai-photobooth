@@ -40,3 +40,28 @@ JSON.parse(localStorage.getItem('booth-strip-log') ?? '[]').filter((e) => /raff/
 - Queued strips: the file is in `~/Downloads` as `<name>_<date>-<time>.jpg` (the time
   matches the `at` column, converted to local time), and will upload by itself when the
   internet is back.
+
+## Download every strip at once
+
+On any laptop with this repo, Node 22+, and the Vercel CLI logged in to the
+account that owns the project:
+
+```bash
+npm install
+vercel link                 # once: choose the soorai-photobooth project
+vercel env pull .env.local  # fetches BLOB_READ_WRITE_TOKEN
+npm run download-strips     # -> downloads/strips/<date>_<id>.jpg
+```
+
+Re-running only fetches new strips. To put guest names in the filenames, export the
+booth's name log first (on the booth laptop, DevTools → Console):
+
+```js
+copy(localStorage.getItem('booth-strip-log'))
+```
+
+Paste it into a file `strip-log.json` in the repo folder, then:
+
+```bash
+npm run download-strips -- --log strip-log.json   # -> <date>_<name>_<id>.jpg
+```

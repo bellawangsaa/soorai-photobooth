@@ -38,3 +38,7 @@ npm-debug.log*
 # reference files (not committed)
 Moodboard*.png
 BTV Logo white.png
+
+# downloaded strips / exported booth log
+/downloads/
+strip-log.json

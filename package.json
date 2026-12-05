@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "postinstall": "mkdir -p public/mediapipe && cp -r node_modules/@mediapipe/tasks-vision/wasm public/mediapipe/ && node scripts/fetch-model.mjs"
+    "postinstall": "mkdir -p public/mediapipe && cp -r node_modules/@mediapipe/tasks-vision/wasm public/mediapipe/ && node scripts/fetch-model.mjs",
+    "download-strips": "node --env-file-if-exists=.env.local scripts/download-strips.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.3.0",
