@@ -19,6 +19,7 @@ next-env.d.ts
 
 # env / misc
 .env*
+!.env.example
 *.pem
 npm-debug.log*
 .vercel
