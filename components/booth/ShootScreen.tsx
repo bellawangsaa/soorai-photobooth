@@ -7,7 +7,8 @@ import { runShotSequence } from '@/lib/shotSequence';
 import { useHandTracking } from '@/lib/tracking/useHandTracking';
 import { Bezel } from './Bezel';
 import { DigitalClock } from './DigitalClock';
-import { captureFrame, useShootOverlay } from './useShootOverlay';
+import { captureOrPlaceholder } from '@/lib/strip/capture';
+import { captureFrame, placeholderFrame, useShootOverlay } from './useShootOverlay';
 import styles from './booth.module.css';
 
 type ShootScreenProps = {
@@ -68,6 +69,7 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
   useEffect(() => {
     if (!running) return;
     let cancelled = false;
+    let captureErrorLogged = false;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const sleep = (ms: number) =>
       new Promise<void>((resolve) => {
@@ -93,13 +95,26 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
           duration: calm ? 250 : 420,
           easing: 'ease-out',
         });
-        const dataUrl = captureFrame(videoRef.current, windowRef.current, titleRef.current);
+        const video = videoRef.current;
+        // Aspect of the box the video is shown in (object-fit: cover); 16:9 by design.
+        const aspect = video && video.clientHeight > 0 ? video.clientWidth / video.clientHeight : 16 / 9;
+        const dataUrl = captureOrPlaceholder(
+          () => captureFrame(video, windowRef.current, titleRef.current, aspect),
+          () => placeholderFrame(aspect),
+          (err) => {
+            if (captureErrorLogged) return;
+            captureErrorLogged = true;
+            console.error('capture failed, using a placeholder shot', err);
+          },
+        );
         setThumbs((t) => [...t, dataUrl]);
         onShotRef.current({ dataUrl });
       },
-    }).finally(() => {
-      if (!cancelled) setCount(null);
-    });
+    })
+      .catch((err) => console.error('shot sequence failed', err))
+      .finally(() => {
+        if (!cancelled) setCount(null);
+      });
 
     return () => {
       cancelled = true;
@@ -136,7 +151,7 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
         }
       >
         <video ref={videoRef} className={styles.video} muted playsInline />
-        <canvas ref={canvasRef} className={styles.overlay} />
+        <canvas ref={canvasRef} className={styles.overlay} aria-hidden="true" />
         <div className={styles.scanlines} aria-hidden="true" />
 
         {noCamera ? (

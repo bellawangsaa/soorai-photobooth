@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { BRAND } from '@/lib/brand';
+import { coverCrop } from '@/lib/strip/capture';
 import { drawRetroWindow } from '@/lib/strip/drawWindow';
 import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
 import { windowFromOneHand, windowFromTwoHands, type WindowRect } from '@/lib/tracking/geometry';
@@ -119,14 +120,24 @@ export function useShootOverlay(opts: {
   return windowRef;
 }
 
-/** Mirrored video frame (or Obsidian placeholder) plus the current window, at full video resolution. */
-export function captureFrame(video: HTMLVideoElement | null, rect: WindowRect | null, title: string): string {
+/**
+ * What the guest saw: the mirrored video frame (or Obsidian when there is no camera)
+ * plus the current window, cropped to the region the screen shows with
+ * `object-fit: cover` at `displayAspect`. The overlay canvas is the same size as the
+ * video and uses the same cover fit, so the window lands exactly where it was on screen.
+ */
+export function captureFrame(
+  video: HTMLVideoElement | null,
+  rect: WindowRect | null,
+  title: string,
+  displayAspect: number,
+): string {
   const { w, h } = frameSize(video);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
+  const full = document.createElement('canvas');
+  full.width = w;
+  full.height = h;
+  const ctx = full.getContext('2d');
+  if (!ctx) throw new Error('2d context unavailable');
   const live = video && video.readyState >= 2 && video.videoWidth > 0;
   if (live) {
     ctx.save();
@@ -138,6 +149,31 @@ export function captureFrame(video: HTMLVideoElement | null, rect: WindowRect | 
     ctx.fillStyle = BRAND.obsidian;
     ctx.fillRect(0, 0, w, h);
   }
+  // The window is drawn in full-frame display coordinates (where the tips live).
   if (rect) drawRetroWindow(ctx, live ? video : null, rect, title, true);
-  return canvas.toDataURL('image/jpeg', 0.9);
+
+  // The cover crop is centred, so it is the same region in mirrored and source space.
+  const { sx, sy, sw, sh } = coverCrop(w, h, displayAspect);
+  if (sw === w && sh === h) return full.toDataURL('image/jpeg', 0.9);
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh;
+  const octx = out.getContext('2d');
+  if (!octx) throw new Error('2d context unavailable');
+  octx.drawImage(full, sx, sy, sw, sh, 0, 0, sw, sh);
+  return out.toDataURL('image/jpeg', 0.9);
+}
+
+/** Plain Obsidian frame, used when a capture fails. */
+export function placeholderFrame(displayAspect: number): string {
+  const h = FALLBACK_H;
+  const w = Math.round(h * (displayAspect > 0 ? displayAspect : FALLBACK_W / FALLBACK_H));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('2d context unavailable');
+  ctx.fillStyle = BRAND.obsidian;
+  ctx.fillRect(0, 0, w, h);
+  return c.toDataURL('image/jpeg', 0.9);
 }

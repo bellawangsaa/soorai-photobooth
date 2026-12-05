@@ -8,13 +8,20 @@ type DigitalClockProps = {
 
 /** LED-style readout: lit VT323 digits over the unlit "8" segments behind them. */
 export function DigitalClock({ value, size = 'sm', label }: DigitalClockProps) {
-  const ghost = value.replace(/[0-9]/g, '8').replace(/[^8:]/g, '8');
+  // Unlit segments sit behind digits only; separators like ":" and "/" have no ghost "8".
+  const ghost = value.replace(/[0-9]/g, '8');
   return (
-    <div className={`${styles.clock} ${size === 'lg' ? styles.clockLg : styles.clockSm}`} aria-label={label}>
+    <div
+      className={`${styles.clock} ${size === 'lg' ? styles.clockLg : styles.clockSm}`}
+      role="img"
+      aria-label={label ?? value}
+    >
       <span className={styles.clockGhost} aria-hidden="true">
         {ghost}
       </span>
-      <span className={styles.clockLit}>{value}</span>
+      <span className={styles.clockLit} aria-hidden="true">
+        {value}
+      </span>
     </div>
   );
 }

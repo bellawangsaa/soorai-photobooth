@@ -27,6 +27,12 @@ test('space runs three shots', async ({ page }) => {
   await page.waitForTimeout(4500);
   await expect(page.locator('[data-slot-filled]')).toHaveCount(3);
   await expect(page.locator('[data-shot-count]')).toHaveAttribute('data-shot-count', '3');
+  // Shots are cropped to the 16:9 screen the guest saw.
+  const aspect = await page
+    .locator('[data-slot-filled] img')
+    .first()
+    .evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight);
+  expect(aspect).toBeCloseTo(16 / 9, 2);
 });
 
 test('shoot screen without camera still captures on Space @no-camera', async ({ page }) => {

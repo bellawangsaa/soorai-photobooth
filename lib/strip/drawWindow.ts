@@ -1,62 +1,14 @@
 import { BRAND } from '@/lib/brand';
 import type { WindowRect } from '@/lib/tracking/geometry';
+import { quantize } from './retroPalette';
 
 /** Content is sampled at 1/PIXEL of the window's pixel size, then scaled back up. */
 const PIXEL = 8;
 
+// Win9x window chrome only (bevel, buttons). Never used for camera pixels.
 const SILVER_LIGHT = '#e4e6e8';
 const SILVER_MID = '#b4b8bd';
 const SILVER_DARK = '#7d828a';
-
-// Small retro palette: the six brand colours plus neutral and warm midtones so
-// faces still read. Hardware silvers are allowed here: this is OS chrome.
-const PALETTE: [number, number, number][] = [
-  BRAND.obsidian,
-  BRAND.oxblood,
-  BRAND.vermilion,
-  BRAND.cocoa,
-  BRAND.cloudMist,
-  BRAND.ivory,
-  '#4a4d55',
-  SILVER_DARK,
-  SILVER_MID,
-  '#8a5a3c',
-  '#c48d68',
-  '#e3b99a',
-  '#3d5266',
-  '#7f98ad',
-].map((hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]);
-
-// 4x4 Bayer matrix, centred around 0, for ordered dithering.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 16 - 0.5) * 36);
-
-function quantize(img: ImageData) {
-  const d = img.data;
-  const w = img.width;
-  for (let i = 0; i < d.length; i += 4) {
-    const p = i / 4;
-    const t = BAYER[((Math.floor(p / w) & 3) << 2) | (p % w & 3)];
-    const r = d[i] + t;
-    const g = d[i + 1] + t;
-    const b = d[i + 2] + t;
-    let best = 0;
-    let bestD = Infinity;
-    for (let k = 0; k < PALETTE.length; k++) {
-      const c = PALETTE[k];
-      const dr = r - c[0];
-      const dg = g - c[1];
-      const db = b - c[2];
-      const dist = 0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
-      if (dist < bestD) {
-        bestD = dist;
-        best = k;
-      }
-    }
-    d[i] = PALETTE[best][0];
-    d[i + 1] = PALETTE[best][1];
-    d[i + 2] = PALETTE[best][2];
-  }
-}
 
 let scratch: HTMLCanvasElement | null = null;
 function scratchCanvas(w: number, h: number) {
