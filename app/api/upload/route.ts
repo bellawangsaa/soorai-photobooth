@@ -23,7 +23,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         validateUploadRequest(pathname, clientPayload, process.env.BOOTH_KEY);
         return buildTokenOptions();
       },
-      onUploadCompleted: async () => {},
+      // No onUploadCompleted (optional in @vercel/blob 2.9.0): without it no completion
+      // callback is requested, so the booth key payload is never echoed back to us.
     });
     return NextResponse.json(json);
   } catch (e) {

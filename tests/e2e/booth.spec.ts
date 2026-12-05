@@ -60,6 +60,20 @@ async function submitName(page: Page, name = 'Raff') {
   await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   // Set by the Shoot screen's effects, which also attach the Space listener.
   await expect(page.locator('body[data-tracking]')).toBeAttached();
+  await waitForSpaceReady(page);
+}
+
+/** Space is ignored until the video has frames (or the camera definitely failed). */
+async function waitForSpaceReady(page: Page) {
+  await page.waitForFunction(
+    () => {
+      if (document.body.dataset.tracking === 'no-camera') return true;
+      const v = document.querySelector('video');
+      return !!v && v.readyState >= 2 && v.videoWidth > 0;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
 }
 
 test('home shows logo and name form', async ({ page }) => {
@@ -161,7 +175,8 @@ test('full loop online', async ({ page }) => {
   await expect(page.getByText('Menyimpan…')).toBeVisible({ timeout: 15_000 });
   const qr = page.locator('img[alt="QR"]');
   await expect(qr).toBeVisible({ timeout: 25_000 });
-  expect((await qr.boundingBox())!.width).toBeGreaterThanOrEqual(280);
+  // Measured after the CRT power-on (a scale animation) has settled.
+  await expect.poll(async () => (await qr.boundingBox())?.width ?? 0, { timeout: 5_000 }).toBeGreaterThanOrEqual(280);
   await expect(page.getByRole('img', { name: /^(60|59) detik/ })).toBeVisible();
 
   // Exactly one strip was uploaded: a JPEG under 1 MB.
@@ -208,3 +223,65 @@ test('timer returns to name', async ({ page }) => {
   await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
 });
+
+test('hand model fails but the camera works: real photos via Space, no camera error (I1)', async ({ page }) => {
+  await page.route('**/models/hand_landmarker.task', (route) => route.fulfill({ status: 404, body: '' }));
+  await mockUploadOk(page);
+  await submitName(page);
+  await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
+  await expect(page.getByText('Tekan spasi untuk foto')).toBeVisible();
+  await expect(page.getByText('Kamera tidak bisa diakses')).toHaveCount(0);
+  // The video keeps running.
+  expect(await page.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.srcObject !== null)).toBe(true);
+
+  await page.keyboard.press('Space');
+  await expect(page.locator('[data-slot-filled]')).toHaveCount(1, { timeout: 15_000 });
+  // The shot is the fake camera's frame, not a flat Obsidian placeholder.
+  const distinctColours = await page
+    .locator('[data-slot-filled] img')
+    .first()
+    .evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 36;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, 64, 36);
+      const d = ctx.getImageData(0, 0, 64, 36).data;
+      const seen = new Set<string>();
+      for (let i = 0; i < d.length; i += 4) seen.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
+      return seen.size;
+    });
+  expect(distinctColours).toBeGreaterThan(4);
+  await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
+});
+
+test('no booth key stored: operator KEY marker shows at load (I2)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-key-status="missing"]')).toBeVisible();
+  await expect(page.locator('[data-key-status="missing"]')).toHaveText('KEY ✗');
+});
+
+test('rejected booth key: one token request, guest gets the offline path, KEY marker shows (I2)', async ({ page }) => {
+  let tokenRequests = 0;
+  await page.route('**/api/upload', (route) => {
+    tokenRequests++;
+    return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Unauthorized"}' });
+  });
+  await submitName(page);
+  await expect(page.locator('[data-key-status]')).toHaveCount(0);
+  const download = page.waitForEvent('download', { timeout: 30_000 });
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByText('Internet lagi bermasalah. Foto layar ini, atau minta fotomu ke panitia dengan nama Raff'),
+  ).toBeVisible({ timeout: 25_000 });
+  expect((await download).suggestedFilename()).toMatch(/^raff_\d{8}-\d{6}\.jpg$/);
+  await expect(page.locator('[data-key-status="rejected"]')).toBeVisible();
+  // No retries on a 401 (the queue was empty at load, so this is the save alone).
+  expect(tokenRequests).toBe(1);
+  // The persistent name -> id log has the queued strip.
+  const log = await page.evaluate(() => JSON.parse(localStorage.getItem('booth-strip-log') ?? '[]'));
+  expect(log).toEqual([expect.objectContaining({ name: 'Raff', status: 'queued' })]);
+});
+

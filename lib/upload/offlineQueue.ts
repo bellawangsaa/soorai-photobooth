@@ -1,6 +1,9 @@
 import { get, set, del, keys } from 'idb-keyval';
+import { CONFIG } from '@/lib/config';
 import { fileSafeName } from '@/lib/name';
-import { uploadWithRetry } from './uploadStrip';
+import { isKeyRejected, markKeyAccepted, markKeyRejected } from './keyStatus';
+import { logStrip } from './stripLog';
+import { uploadWithRetry, UploadAuthFailedError, withHardTimeout } from './uploadStrip';
 
 export interface QueueItem {
   id: string;
@@ -43,9 +46,11 @@ export async function queueSize(): Promise<number> {
 
 let inFlight: Promise<{ uploaded: number; remaining: number }> | null = null;
 
-async function runFlush(
-  upload: (blob: Blob, id: string) => Promise<unknown>,
-): Promise<{ uploaded: number; remaining: number }> {
+type Uploader = (blob: Blob, id: string) => Promise<unknown>;
+
+async function runFlush(upload: Uploader, itemTimeoutMs: number): Promise<{ uploaded: number; remaining: number }> {
+  // A rejected key fails every item: wait for a reload or a new key instead of hammering the route.
+  if (isKeyRejected()) return { uploaded: 0, remaining: await queueSize() };
   const items = (
     await Promise.all((await queueKeys()).map((k) => get<StoredItem>(k)))
   )
@@ -54,22 +59,30 @@ async function runFlush(
   let uploaded = 0;
   for (const it of items) {
     try {
-      await upload(new Blob([it.bytes], { type: it.type }), it.id);
-    } catch {
+      // Hard cap per item so a hung request can never hold the in-flight guard.
+      await withHardTimeout(() => upload(new Blob([it.bytes], { type: it.type }), it.id), itemTimeoutMs);
+    } catch (e) {
+      if (e instanceof UploadAuthFailedError) markKeyRejected();
       break;
     }
+    markKeyAccepted();
     await del(key(it.id));
+    logStrip({ name: it.name, id: it.id, status: 'uploaded' });
     uploaded++;
   }
   return { uploaded, remaining: await queueSize() };
 }
 
-/** Uploads queued strips oldest first; stops at the first failure. Never overlaps itself. */
+/**
+ * Uploads queued strips oldest first; stops at the first failure. Never overlaps itself.
+ * Each item is capped at `itemTimeoutMs`. After a 401 it does nothing until the key changes.
+ */
 export function flushQueue(
-  upload: (blob: Blob, id: string) => Promise<unknown> = uploadWithRetry,
+  upload: Uploader = uploadWithRetry,
+  itemTimeoutMs: number = CONFIG.saveDeadlineMs,
 ): Promise<{ uploaded: number; remaining: number }> {
   if (!inFlight) {
-    inFlight = runFlush(upload).finally(() => {
+    inFlight = runFlush(upload, itemTimeoutMs).finally(() => {
       inFlight = null;
     });
   }

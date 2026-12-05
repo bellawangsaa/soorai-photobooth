@@ -4,6 +4,7 @@ import { CONFIG } from '@/lib/config';
 import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { runShotSequence } from '@/lib/shotSequence';
+import { canStartWithSpace } from '@/lib/tracking/spaceGate';
 import { useHandTracking } from '@/lib/tracking/useHandTracking';
 import { Bezel } from './Bezel';
 import { DigitalClock } from './DigitalClock';
@@ -25,7 +26,12 @@ type ShootScreenProps = {
   notice?: string;
   /** Offline-queue tray, passed through to the Bezel. */
   tray?: ReactNode;
+  /** Hands are in frame (polled): the guest is still here, so the idle timer resets. */
+  onActivity?(): void;
 };
+
+/** How often hand presence is reported as activity. */
+const ACTIVITY_POLL_MS = 500;
 
 export function ShootScreen({
   name,
@@ -37,6 +43,7 @@ export function ShootScreen({
   onCancel,
   notice,
   tray,
+  onActivity,
 }: ShootScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -54,8 +61,12 @@ export function ShootScreen({
   const onShotRef = useRef(onShot);
   const onErrorRef = useRef(onSequenceError);
   const onCancelRef = useRef(onCancel);
+  const onActivityRef = useRef(onActivity);
+  const statusRef = useRef(status);
   useEffect(() => {
     onCancelRef.current = onCancel;
+    onActivityRef.current = onActivity;
+    statusRef.current = status;
     titleRef.current = title;
     runningRef.current = running;
     onStartRef.current = onStart;
@@ -86,11 +97,21 @@ export function ShootScreen({
       if (e.code !== 'Space' && e.key !== ' ') return;
       e.preventDefault();
       if (e.repeat) return;
+      // Never capture blank frames while the camera is still starting.
+      if (!canStartWithSpace(statusRef.current, videoRef.current)) return;
       startRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Hands in frame count as activity (the overlay loop already reads handsRef every frame).
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (handsRef.current.tips.length > 0) onActivityRef.current?.();
+    }, ACTIVITY_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [handsRef]);
 
   useEffect(() => {
     if (!running) return;
@@ -153,7 +174,7 @@ export function ShootScreen({
     };
   }, [running, windowRef]);
 
-  const noCamera = status === 'no-camera' || status === 'error';
+  const noCamera = status === 'no-camera';
   const slots = Array.from({ length: CONFIG.shots }, (_, i) => thumbs[i]);
 
   return (
@@ -197,7 +218,12 @@ export function ShootScreen({
           </div>
         ) : !running && !noCamera ? (
           <p className={styles.hint}>
-            {notice ?? (status === 'loading' ? 'Menyalakan kamera…' : 'Cubit & tahan untuk mulai 🤏')}
+            {notice ??
+              (status === 'loading'
+                ? 'Menyalakan kamera…'
+                : status === 'no-tracking'
+                  ? 'Tekan spasi untuk foto'
+                  : 'Cubit & tahan untuk mulai 🤏')}
           </p>
         ) : null}
 

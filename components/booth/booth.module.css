@@ -443,11 +443,17 @@
 
 /* ---------- Offline upload tray (top-left bezel corner) ---------- */
 
-.tray {
+/* Holds the queue count and the operator key marker, side by side. */
+.trayArea {
   position: absolute;
   top: 8px;
   left: 34px;
   z-index: 2;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.tray {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -460,6 +466,11 @@
   font-size: 18px;
   line-height: 1.1;
   box-shadow: inset 0 0 0 1px var(--vermilion);
+}
+
+.keyMarker {
+  color: var(--vermilion);
+  letter-spacing: 0.04em;
 }
 
 .trayIcon {
