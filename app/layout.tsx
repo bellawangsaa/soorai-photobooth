@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Instrument_Serif, VT323 } from 'next/font/google';
 import localFont from 'next/font/local';
 import './globals.css';
@@ -35,9 +35,14 @@ export const metadata: Metadata = {
   description: 'Hand-tracking photobooth by Soorai',
 };
 
+export const viewport: Viewport = {
+  themeColor: '#111114',
+  colorScheme: 'dark',
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${retro.variable}`}>
+    <html lang="id" className={`${serif.variable} ${sans.variable} ${retro.variable}`}>
       <body>{children}</body>
     </html>
   );

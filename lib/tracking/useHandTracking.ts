@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { acquireCamera, releaseCamera } from './camera';
 import { initHandLandmarker } from './landmarker';
 import { pinchRatio, type Pt } from './pinch';
 
@@ -34,10 +35,7 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
 
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
+        stream = await acquireCamera();
       } catch (err) {
         if (cancelled) return;
         // NotAllowed / NotFound / NotSupported / NotReadable etc.: the camera is unusable.
@@ -45,10 +43,8 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
         setStatus('no-camera');
         return;
       }
-      if (cancelled) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
+      // The stream is shared (lib/tracking/camera.ts): never stop it on unmount.
+      if (cancelled) return;
 
       try {
         const video = videoRef.current;
@@ -93,7 +89,7 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
         raf = requestAnimationFrame(loop);
       } catch (err) {
         // Stream started but play() or landmarker init failed: release the camera now.
-        stream.getTracks().forEach((t) => t.stop());
+        releaseCamera();
         if (videoRef.current) videoRef.current.srcObject = null;
         if (cancelled) return;
         console.error(err);
@@ -104,7 +100,6 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
-      stream?.getTracks().forEach((t) => t.stop());
       if (videoEl) videoEl.srcObject = null;
       handsRef.current = { tips: [], ratios: [] };
     };

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CONFIG } from '@/lib/config';
 import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
@@ -17,9 +17,13 @@ type ShootScreenProps = {
   running: boolean;
   onStart(): void;
   onShot(shot: Shot): void;
+  /** The sequence rejected mid-run; the parent should reset so the guest can retry. */
+  onSequenceError?(): void;
+  /** Offline-queue tray, passed through to the Bezel. */
+  tray?: ReactNode;
 };
 
-export function ShootScreen({ name, sessionId, running, onStart, onShot }: ShootScreenProps) {
+export function ShootScreen({ name, sessionId, running, onStart, onShot, onSequenceError, tray }: ShootScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
@@ -34,11 +38,13 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
   const runningRef = useRef(running);
   const onStartRef = useRef(onStart);
   const onShotRef = useRef(onShot);
+  const onErrorRef = useRef(onSequenceError);
   useEffect(() => {
     titleRef.current = title;
     runningRef.current = running;
     onStartRef.current = onStart;
     onShotRef.current = onShot;
+    onErrorRef.current = onSequenceError;
   });
 
   const startRef = useRef(() => {
@@ -111,7 +117,10 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
         onShotRef.current({ dataUrl });
       },
     })
-      .catch((err) => console.error('shot sequence failed', err))
+      .catch((err) => {
+        console.error('shot sequence failed', err);
+        if (!cancelled) onErrorRef.current?.();
+      })
       .finally(() => {
         if (!cancelled) setCount(null);
       });
@@ -131,6 +140,7 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
     <div className={styles.stage} data-shoot-screen data-running={running || undefined}>
       <Bezel
         live={running}
+        tray={tray}
         controls={
           <>
             <ol className={styles.slots} aria-label="Foto">
@@ -141,7 +151,7 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot }: Shoot
                   data-slot-filled={src ? '' : undefined}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- data URL thumbnail */}
-                  {src ? <img src={src} alt={`Foto ${i + 1}`} /> : null}
+                  {src ? <img src={src} alt={`Foto ${i + 1}`} width={160} height={90} /> : null}
                   <span className={styles.slotNum}>{i + 1}</span>
                 </li>
               ))}

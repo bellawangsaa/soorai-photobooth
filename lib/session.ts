@@ -14,6 +14,8 @@ export type Action =
   | { type: 'SUBMIT_NAME'; name: string }
   | { type: 'START_SEQUENCE' }
   | { type: 'SHOT_TAKEN'; sessionId: number; shot: Shot }
+  /** The shot sequence broke mid-run: drop partial shots so the guest can pinch again. */
+  | { type: 'SEQUENCE_FAILED'; sessionId: number }
   | { type: 'UPLOAD_OK'; sessionId: number; stripUrl: string; pageUrl: string; now: number }
   | { type: 'UPLOAD_OFFLINE'; sessionId: number; stripUrl: string; now: number }
   | { type: 'FINISH' };
@@ -39,6 +41,9 @@ export function reducer(s: State, a: Action): State {
       }
       return { ...s, shots };
     }
+    case 'SEQUENCE_FAILED':
+      if (s.screen !== 'shoot' || a.sessionId !== s.sessionId) return s;
+      return { ...s, running: false, shots: [] };
     case 'UPLOAD_OK':
       if (s.screen !== 'uploading' || a.sessionId !== s.sessionId) return s;
       return {

@@ -175,6 +175,37 @@
   background: var(--obsidian);
 }
 
+/* ---------- CRT power-on (screen content only; the housing stays put) ---------- */
+
+.crt {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: crtOn 560ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* A thin bright line opens into the full picture, then the phosphor settles. */
+@keyframes crtOn {
+  0% {
+    transform: scale(0.2, 0.006);
+    filter: brightness(4) saturate(0);
+    opacity: 0.6;
+  }
+  30% {
+    transform: scale(1, 0.006);
+    filter: brightness(4) saturate(0);
+    opacity: 1;
+  }
+  65% {
+    transform: scale(1, 1.02);
+    filter: brightness(1.5) saturate(0.6);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
 /* Scanlines and CRT vignette over the video area only. */
 .scanlines {
   position: absolute;
@@ -276,6 +307,10 @@
 .clockSm {
   font-size: 30px;
   padding: 6px 12px 4px;
+}
+.clockMd {
+  font-size: clamp(48px, 9cqh, 76px);
+  padding: 0.1em 0.24em 0.04em;
 }
 .clockLg {
   font-size: clamp(140px, 48cqh, 400px);
@@ -390,6 +425,9 @@
   .clockLg {
     animation: none;
   }
+  .crt {
+    animation: crtFade 160ms ease-out both;
+  }
   .lamp {
     transition: none;
   }
@@ -420,4 +458,9 @@
   width: 12px;
   height: 12px;
   color: var(--vermilion);
+}
+
+@keyframes crtFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

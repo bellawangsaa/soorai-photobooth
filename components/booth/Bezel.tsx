@@ -37,7 +37,10 @@ export function Bezel({ children, controls, live = false, tray }: BezelProps) {
       </div>
 
       <div className={styles.screenWell}>
-        <div className={styles.screen}>{children}</div>
+        <div className={styles.screen}>
+          {/* Each screen mounts its own Bezel, so this plays the CRT power-on per screen change. */}
+          <div className={styles.crt}>{children}</div>
+        </div>
       </div>
 
       <div className={styles.bottomPanel}>

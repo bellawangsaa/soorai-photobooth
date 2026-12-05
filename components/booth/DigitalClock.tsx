@@ -2,7 +2,7 @@ import styles from './booth.module.css';
 
 type DigitalClockProps = {
   value: string;
-  size?: 'sm' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
   label?: string;
 };
 
@@ -12,7 +12,7 @@ export function DigitalClock({ value, size = 'sm', label }: DigitalClockProps) {
   const ghost = value.replace(/[0-9]/g, '8');
   return (
     <div
-      className={`${styles.clock} ${size === 'lg' ? styles.clockLg : styles.clockSm}`}
+      className={`${styles.clock} ${{ sm: styles.clockSm, md: styles.clockMd, lg: styles.clockLg }[size]}`}
       role="img"
       aria-label={label ?? value}
     >

@@ -55,4 +55,17 @@ describe('reducer', () => {
     const o = reducer(uploading(), { type: 'UPLOAD_OFFLINE', sessionId: 1, stripUrl: 's', now: 1 });
     expect(reducer(o, { type: 'FINISH' })).toEqual({ screen: 'name', sessionId: 1 });
   });
+  it('SEQUENCE_FAILED clears shots and stops running so the guest can retry', () => {
+    let s: State = reducer(shooting(), { type: 'START_SEQUENCE' });
+    s = reducer(s, { type: 'SHOT_TAKEN', sessionId: 1, shot });
+    const f = reducer(s, { type: 'SEQUENCE_FAILED', sessionId: 1 });
+    expect(f).toMatchObject({ screen: 'shoot', running: false, shots: [] });
+    expect(reducer(f, { type: 'START_SEQUENCE' })).toMatchObject({ running: true });
+  });
+  it('SEQUENCE_FAILED from another session or screen is ignored', () => {
+    const s = reducer(shooting(), { type: 'START_SEQUENCE' });
+    expect(reducer(s, { type: 'SEQUENCE_FAILED', sessionId: 0 })).toBe(s);
+    const u = uploading();
+    expect(reducer(u, { type: 'SEQUENCE_FAILED', sessionId: 1 })).toBe(u);
+  });
 });
