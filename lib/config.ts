@@ -1,5 +1,7 @@
 export const CONFIG = {
   eventName: 'Beyond The Visual',
+  // Per-event strip content (spec 3): change here, not in lib/strip/compose.ts.
+  strip: { logoSrc: '/brand/btv-logo-white.png', jpegQuality: 0.85 },
   pinchHoldMs: 500,
   pinchClose: 0.25,
   pinchOpen: 0.35,

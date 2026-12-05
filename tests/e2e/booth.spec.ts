@@ -42,22 +42,44 @@ test('shoot screen without camera still captures on Space @no-camera', async ({ 
   await expect(page.locator('[data-slot-filled]')).toHaveCount(3, { timeout: 15_000 });
 });
 
-test('compose produces jpeg under 1MB', async ({ page }) => {
+test('compose produces jpeg under 1MB', async ({ page }, testInfo) => {
   await page.goto('/dev/strip');
   const img = page.locator('img[data-strip]');
   await expect(img).toBeVisible({ timeout: 20_000 });
   expect(await img.getAttribute('data-type')).toBe('image/jpeg');
   expect(Number(await img.getAttribute('data-size'))).toBeLessThan(1_000_000);
   // Full-resolution strip for visual review.
-  const dataUrl = await img.evaluate(async (el: HTMLImageElement) => {
+  const b64 = await img.evaluate(async (el: HTMLImageElement) => {
     const b = await (await fetch(el.src)).blob();
     return await new Promise<string>((res) => {
       const r = new FileReader();
-      r.onload = () => res(r.result as string);
+      r.onload = () => res((r.result as string).split(',')[1]);
       r.readAsDataURL(b);
     });
   });
+  const out = testInfo.outputPath('strip.jpg');
   const fs = await import('node:fs');
-  fs.mkdirSync('/private/tmp/claude-501/s/859323016126/scratchpad', { recursive: true });
-  fs.writeFileSync('/private/tmp/claude-501/s/859323016126/scratchpad/strip.png', Buffer.from(dataUrl.split(',')[1], 'base64'));
+  fs.writeFileSync(out, Buffer.from(b64, 'base64'));
+  await testInfo.attach('strip.jpg', { path: out, contentType: 'image/jpeg' });
+});
+
+async function noisyStripSize(page: import('@playwright/test').Page, mode: string) {
+  await page.goto(`/dev/strip?noise=${mode}`);
+  const img = page.locator('img[data-strip]');
+  await expect(img).toBeVisible({ timeout: 30_000 });
+  expect(await img.getAttribute('data-type')).toBe('image/jpeg');
+  return Number(await img.getAttribute('data-size'));
+}
+
+test('sensor-noise frames still compose under 1MB', async ({ page }) => {
+  const size = await noisyStripSize(page, 'sensor');
+  console.log(`sensor-noise strip bytes: ${size}`);
+  expect(size).toBeLessThan(1_000_000);
+});
+
+test('pure white-noise frames: size is measured, not bounded', async ({ page }) => {
+  // Unrealistic upper bound for JPEG 0.85; reported only (spec fixes quality at 0.85).
+  const size = await noisyStripSize(page, 'full');
+  console.log(`white-noise strip bytes: ${size}`);
+  expect(size).toBeGreaterThan(0);
 });

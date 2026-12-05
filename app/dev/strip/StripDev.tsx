@@ -24,12 +24,36 @@ function frames(): { dataUrl: string }[] {
   });
 }
 
+/** Noise frames at capture size: `amp` 255 = full-entropy RGB noise, small = sensor-like grain on a gradient. */
+function noiseFrames(amp: number): { dataUrl: string }[] {
+  return [0, 1, 2].map(() => {
+    const c = document.createElement('canvas');
+    c.width = 1280;
+    c.height = 720;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(1280, 720);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const px = (i / 4) % 1280;
+      const base = amp >= 255 ? 128 : 60 + (px / 1280) * 120;
+      for (let k = 0; k < 3; k++) img.data[i + k] = base + (Math.random() - 0.5) * amp;
+      img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return { dataUrl: c.toDataURL('image/png') };
+  });
+}
+
+function pickFrames() {
+  const n = new URLSearchParams(location.search).get('noise');
+  return n ? noiseFrames(n === 'full' ? 255 : 48) : frames();
+}
+
 export default function StripDev() {
   const [url, setUrl] = useState<string | null>(null);
   const [info, setInfo] = useState<{ type: string; size: number } | null>(null);
   useEffect(() => {
     let revoke: string | null = null;
-    composeStrip(frames(), 'Raka Dev', new Date()).then((blob) => {
+    composeStrip(pickFrames(), 'Raka Dev', new Date()).then((blob) => {
       revoke = URL.createObjectURL(blob);
       setUrl(revoke);
       setInfo({ type: blob.type, size: blob.size });

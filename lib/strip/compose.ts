@@ -1,11 +1,11 @@
 import { BRAND } from '@/lib/brand';
+import { CONFIG } from '@/lib/config';
 import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { coverCrop } from './capture';
 import { retroFont } from './drawWindow';
 import { stripLayout, type Rect } from './layout';
 
-const LOGO_SRC = '/brand/btv-logo-white.png';
 // Win9x chrome only (matches drawWindow.ts).
 const SILVER_LIGHT = '#e4e6e8';
 const SILVER_MID = '#b4b8bd';
@@ -60,6 +60,11 @@ function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: nu
   ctx.drawImage(img, c.sx, c.sy, c.sw, c.sh, r.x, r.y, r.w, r.h);
 }
 
+/** Title bar text of photo n (1-based). */
+export function titleText(name: string, n: number): string {
+  return `${fileSafeName(name)}_0${n}.jpeg`;
+}
+
 /** DD.MM.YYYY from the local date. */
 export function formatDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -73,11 +78,11 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   await Promise.all([
     document.fonts.load(`40px ${retro}`),
     document.fonts.load(`800 40px ${sans}`),
-  ]).catch(() => undefined);
+  ]).catch((err) => console.warn('strip: font preload failed, using fallback fonts', err));
   await document.fonts.ready;
 
   const [logo, ...imgs] = await Promise.all([
-    loadImage(LOGO_SRC),
+    loadImage(CONFIG.strip.logoSrc),
     ...[0, 1, 2].map((i) => (shots[i] ? loadImage(shots[i].dataUrl) : Promise.resolve(null))),
   ]);
 
@@ -90,7 +95,6 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   ctx.fillStyle = BRAND.obsidian;
   ctx.fillRect(0, 0, L.width, L.height);
 
-  const safe = fileSafeName(name);
   for (let i = 0; i < 3; i++) {
     const tb = L.titleBars[i];
     const ph = L.photos[i];
@@ -115,7 +119,7 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
     ctx.font = `54px ${retro}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(`${safe}_0${i + 1}.jpeg`, tb.x + 20, tb.y + tb.h / 2 + 2);
+    ctx.fillText(titleText(name, i + 1), tb.x + 20, tb.y + tb.h / 2 + 2);
 
     const img = imgs[i];
     if (img) drawCover(ctx, img, img.naturalWidth, img.naturalHeight, ph);
@@ -135,15 +139,19 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   ctx.fillRect(t.x + 6, t.y + 6, t.w - 12, 8);
 
   if (logo) ctx.drawImage(logo, L.logo.x, L.logo.y, L.logo.w, L.logo.h);
+  else console.warn('strip: logo failed to load, composing without it');
 
   ctx.fillStyle = BRAND.ivory;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.font = `800 72px ${sans}`;
   const n = L.name;
-  let label = name;
-  while (label.length > 1 && ctx.measureText(label).width > n.w) label = label.slice(0, -1);
-  if (label !== name) label = `${label.slice(0, -1)}…`;
+  let chars = Array.from(name);
+  const truncated = () => `${chars.join('')}…`;
+  if (ctx.measureText(name).width > n.w) {
+    while (chars.length > 1 && ctx.measureText(truncated()).width > n.w) chars = chars.slice(0, -1);
+  }
+  const label = chars.length === Array.from(name).length ? name : truncated();
   ctx.fillText(label, n.x, n.y + n.h / 2);
 
   ctx.textAlign = 'right';
@@ -152,6 +160,6 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   ctx.fillText(formatDate(date), L.date.x + L.date.w, L.date.y + L.date.h / 2);
 
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/jpeg', 0.85),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/jpeg', CONFIG.strip.jpegQuality),
   );
 }
