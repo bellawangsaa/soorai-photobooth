@@ -1,0 +1,39 @@
+:root {
+  /* Brand palette (brand book pp. 20-21) */
+  --obsidian: #111114;
+  --oxblood: #5e1b10;
+  --vermilion: #c72b08;
+  --cocoa: #38291d;
+  --cloud-mist: #c0d0de;
+  --ivory: #f2f1eb;
+
+  /* Silver/chrome hardware (moodboard); not brand colours, never for text or logo */
+  --silver-1: #e4e6e8;
+  --silver-2: #b4b8bd;
+  --silver-3: #7d828a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--obsidian);
+  color: var(--ivory);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 400;
+}

@@ -1,0 +1,19 @@
+export const CONFIG = {
+  eventName: 'Beyond The Visual',
+  pinchHoldMs: 500,
+  pinchClose: 0.25,
+  pinchOpen: 0.35,
+  countdownSec: 3,
+  shots: 3,
+  qrSeconds: 60,
+  uploadRetries: 3,
+  uploadBudgetMs: 10000,
+  retentionDays: 7,
+  // Window geometry; widths are fractions of the video width.
+  windowAspect: 4 / 3,
+  windowMinW: 0.15,
+  windowMaxW: 0.9,
+  oneHandWindowW: 0.3,
+  nameMax: 20,
+  maxUploadBytes: 3_000_000,
+} as const;

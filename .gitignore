@@ -4,3 +4,35 @@
 *.pdf
 .playwright-mcp/
 .superpowers/
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# env / misc
+.env*
+*.pem
+npm-debug.log*
+.vercel
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# large local assets
+/public/mediapipe/
+/public/models/
+
+# reference files (not committed)
+Moodboard*.png
