@@ -36,7 +36,7 @@ To find one guest:
 JSON.parse(localStorage.getItem('booth-strip-log') ?? '[]').filter((e) => /raff/i.test(e.name))
 ```
 
-- Uploaded strips: the guest's download page is `https://<booth-domain>/p/<id>` (kept 7 days).
+- Uploaded strips: the guest's download page is `https://<booth-domain>/p/<id>` (kept until deleted manually in the Vercel Blob dashboard; there is no automatic cleanup).
 - Queued strips: the file is in `~/Downloads` as `<name>_<date>-<time>.jpg` (the time
   matches the `at` column, converted to local time), and will upload by itself when the
   internet is back.

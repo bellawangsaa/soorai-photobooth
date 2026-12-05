@@ -15,6 +15,7 @@ export const CONFIG = {
   // Whole save (upload + its retries) gives up after this and takes the offline path.
   // Also the hard cap for one queued strip during a background flush.
   saveDeadlineMs: 15000,
+  // Only used by the manual /api/cleanup route; no cron is scheduled (photos are kept).
   retentionDays: 7,
   // Window geometry; widths are fractions of the video width.
   windowAspect: 4 / 3,
