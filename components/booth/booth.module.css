@@ -184,6 +184,14 @@
   animation: crtOn 560ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
+/* Above the CRT layer and never animated: holds the logo (brand: no stretch, no effects). */
+.steady {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
 /* A thin bright line opens into the full picture, then the phosphor settles. */
 @keyframes crtOn {
   0% {

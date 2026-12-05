@@ -32,10 +32,16 @@ export function NameScreen({ onSubmit, tray }: NameScreenProps) {
 
   return (
     <div className={booth.stage} data-name-screen>
-      <Bezel tray={tray}>
-        <div className={styles.desk}>
-          <div className={styles.nameLayout}>
+      <Bezel
+        tray={tray}
+        steady={
+          <div className={styles.nameLogo}>
             <Logo variant="white" height={88} />
+          </div>
+        }
+      >
+        <div className={`${styles.desk} ${styles.nameDesk}`}>
+          <div className={styles.nameLayout}>
             <h1 className={styles.heading}>Masukkan nama kamu</h1>
             <RetroWindow title="nama_kamu.txt" className={styles.nameWin}>
               <form className={styles.form} onSubmit={submit} noValidate>

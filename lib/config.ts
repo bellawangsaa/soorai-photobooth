@@ -8,6 +8,8 @@ export const CONFIG = {
   countdownSec: 3,
   shots: 3,
   qrSeconds: 60,
+  // Shoot screen with no sequence started for this long returns to Name (guest walked away).
+  shootIdleSec: 60,
   uploadRetries: 3,
   uploadBudgetMs: 10000,
   retentionDays: 7,

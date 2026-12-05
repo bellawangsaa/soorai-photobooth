@@ -16,7 +16,7 @@
   color: var(--ivory);
 }
 
-/* Faint scanlines over the whole picture (never over the logo, which sits on the housing). */
+/* Faint scanlines over the picture. The logo is never under them: it sits in Bezel's steady layer, above the CRT. */
 .desk::after {
   content: '';
   position: absolute;
@@ -196,6 +196,23 @@
   gap: clamp(18px, 4.2cqh, 40px);
   width: min(100%, 760px);
   text-align: center;
+}
+
+/* The logo lives in Bezel's steady layer (outside the CRT animation); the form starts below it. */
+.nameLogo {
+  position: absolute;
+  top: 15cqh; /* keep in step with --name-logo-top on .nameDesk */
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.nameDesk {
+  --name-logo-top: 15cqh;
+  --name-logo-h: 88px;
+  place-items: start center;
+  padding-top: calc(var(--name-logo-top) + var(--name-logo-h) + clamp(18px, 4.2cqh, 40px));
 }
 
 .nameWin {

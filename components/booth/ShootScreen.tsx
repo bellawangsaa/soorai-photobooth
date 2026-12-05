@@ -19,11 +19,25 @@ type ShootScreenProps = {
   onShot(shot: Shot): void;
   /** The sequence rejected mid-run; the parent should reset so the guest can retry. */
   onSequenceError?(): void;
+  /** Escape on an idle screen: the guest wants to go back to Name. */
+  onCancel?(): void;
+  /** Short note shown in place of the pinch hint (e.g. after a failed save). */
+  notice?: string;
   /** Offline-queue tray, passed through to the Bezel. */
   tray?: ReactNode;
 };
 
-export function ShootScreen({ name, sessionId, running, onStart, onShot, onSequenceError, tray }: ShootScreenProps) {
+export function ShootScreen({
+  name,
+  sessionId,
+  running,
+  onStart,
+  onShot,
+  onSequenceError,
+  onCancel,
+  notice,
+  tray,
+}: ShootScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
@@ -39,7 +53,9 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot, onSeque
   const onStartRef = useRef(onStart);
   const onShotRef = useRef(onShot);
   const onErrorRef = useRef(onSequenceError);
+  const onCancelRef = useRef(onCancel);
   useEffect(() => {
+    onCancelRef.current = onCancel;
     titleRef.current = title;
     runningRef.current = running;
     onStartRef.current = onStart;
@@ -60,9 +76,13 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot, onSeque
     setPrev({ sessionId, running });
   }
 
-  // Space is the fallback trigger.
+  // Space is the fallback trigger; Escape (only while idle) goes back to Name.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!runningRef.current) onCancelRef.current?.();
+        return;
+      }
       if (e.code !== 'Space' && e.key !== ' ') return;
       e.preventDefault();
       if (e.repeat) return;
@@ -177,7 +197,7 @@ export function ShootScreen({ name, sessionId, running, onStart, onShot, onSeque
           </div>
         ) : !running && !noCamera ? (
           <p className={styles.hint}>
-            {status === 'loading' ? 'Menyalakan kamera…' : 'Cubit & tahan untuk mulai 🤏'}
+            {notice ?? (status === 'loading' ? 'Menyalakan kamera…' : 'Cubit & tahan untuk mulai 🤏')}
           </p>
         ) : null}
 

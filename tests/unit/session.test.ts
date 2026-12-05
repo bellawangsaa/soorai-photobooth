@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { CONFIG } from '@/lib/config';
 import { reducer, initialState, type State } from '@/lib/session';
 
 const shot = { dataUrl: 'data:x' };
@@ -67,5 +68,32 @@ describe('reducer', () => {
     expect(reducer(s, { type: 'SEQUENCE_FAILED', sessionId: 0 })).toBe(s);
     const u = uploading();
     expect(reducer(u, { type: 'SEQUENCE_FAILED', sessionId: 1 })).toBe(u);
+  });
+  it('CANCEL_SHOOT on an idle shoot returns to name keeping the id', () => {
+    expect(reducer(shooting(), { type: 'CANCEL_SHOOT', sessionId: 1 })).toEqual({ screen: 'name', sessionId: 1 });
+  });
+  it('CANCEL_SHOOT is ignored while running, for a stale session, or off shoot', () => {
+    const r = reducer(shooting(), { type: 'START_SEQUENCE' });
+    expect(reducer(r, { type: 'CANCEL_SHOOT', sessionId: 1 })).toBe(r);
+    const s = shooting();
+    expect(reducer(s, { type: 'CANCEL_SHOOT', sessionId: 0 })).toBe(s);
+    const u = uploading();
+    expect(reducer(u, { type: 'CANCEL_SHOOT', sessionId: 1 })).toBe(u);
+  });
+  it('shoot idle timeout is 60 s', () => {
+    expect(CONFIG.shootIdleSec).toBe(60);
+  });
+  it('SAVE_FAILED returns to shoot with the same name and session, shots cleared, notice set', () => {
+    const f = reducer(uploading(), { type: 'SAVE_FAILED', sessionId: 1 });
+    expect(f).toEqual({ screen: 'shoot', sessionId: 1, name: 'Raff', running: false, shots: [], notice: 'save-failed' });
+    const r = reducer(f, { type: 'START_SEQUENCE' });
+    expect(r).toMatchObject({ screen: 'shoot', running: true });
+    expect(r).not.toHaveProperty('notice');
+  });
+  it('SAVE_FAILED for a stale session or off uploading is ignored', () => {
+    const u = uploading();
+    expect(reducer(u, { type: 'SAVE_FAILED', sessionId: 0 })).toBe(u);
+    const s = shooting();
+    expect(reducer(s, { type: 'SAVE_FAILED', sessionId: 1 })).toBe(s);
   });
 });

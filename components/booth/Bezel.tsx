@@ -11,6 +11,11 @@ type BezelProps = {
   live?: boolean;
   /** Corner tray indicator (offline upload queue). */
   tray?: ReactNode;
+  /**
+   * On-screen layer that is NOT part of the CRT power-on (no scale, no filter).
+   * Brand rule: the logo is never stretched or given effects, so it goes here.
+   */
+  steady?: ReactNode;
 };
 
 function Screw({ className }: { className: string }) {
@@ -18,7 +23,7 @@ function Screw({ className }: { className: string }) {
 }
 
 /** Brushed-silver kiosk housing around an Obsidian CRT screen. */
-export function Bezel({ children, controls, live = false, tray }: BezelProps) {
+export function Bezel({ children, controls, live = false, tray, steady }: BezelProps) {
   return (
     <div className={styles.housing}>
       <Screw className={styles.screwTL} />
@@ -40,6 +45,7 @@ export function Bezel({ children, controls, live = false, tray }: BezelProps) {
         <div className={styles.screen}>
           {/* Each screen mounts its own Bezel, so this plays the CRT power-on per screen change. */}
           <div className={styles.crt}>{children}</div>
+          {steady ? <div className={styles.steady}>{steady}</div> : null}
         </div>
       </div>
 

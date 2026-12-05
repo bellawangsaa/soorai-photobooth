@@ -43,9 +43,10 @@ export default function Booth() {
     try {
       blob = await composeStrip(shots, name, date);
     } catch (err) {
-      // Nothing to upload or show; still leave the saving screen.
+      // Nothing was saved: send the same guest back to Shoot to retake.
       console.error('strip compose failed', err);
-      dispatch({ type: 'UPLOAD_OFFLINE', sessionId, stripUrl: '', now: Date.now() });
+      savedSession.current = 0; // the retake re-enters 'uploading' with the same sessionId
+      dispatch({ type: 'SAVE_FAILED', sessionId });
       return;
     }
     if (stripUrlRef.current) URL.revokeObjectURL(stripUrlRef.current);
@@ -79,7 +80,8 @@ export default function Booth() {
     }
     // sessionId captured at upload start: the reducer drops it if the guest has moved on.
     dispatch({ type: 'UPLOAD_OFFLINE', sessionId, stripUrl, now: Date.now() });
-    setQueued(await queueSize().catch(() => 0));
+    // Keep the last known count if the queue can't be read.
+    await queueSize().then(setQueued, (err) => console.error('offline queue size failed', err));
   }, []);
 
   // Start saving once per session (guarded against effect re-runs, e.g. StrictMode).
@@ -109,6 +111,17 @@ export default function Booth() {
     return () => window.clearTimeout(t);
   }, [stallKey, stallSession]);
 
+  // A guest who entered a name and walked away must not leave it for the next guest.
+  const idleKey = state.screen === 'shoot' && !state.running ? state.sessionId : null;
+  useEffect(() => {
+    if (idleKey === null) return;
+    const t = window.setTimeout(
+      () => dispatch({ type: 'CANCEL_SHOOT', sessionId: idleKey }),
+      CONFIG.shootIdleSec * 1000,
+    );
+    return () => window.clearTimeout(t);
+  }, [idleKey]);
+
   const tray = <TrayIndicator size={queued} />;
   const finish = useCallback(() => dispatch({ type: 'FINISH' }), []);
 
@@ -126,6 +139,8 @@ export default function Booth() {
           onStart={() => dispatch({ type: 'START_SEQUENCE' })}
           onShot={(shot) => dispatch({ type: 'SHOT_TAKEN', sessionId, shot })}
           onSequenceError={() => dispatch({ type: 'SEQUENCE_FAILED', sessionId })}
+          onCancel={() => dispatch({ type: 'CANCEL_SHOOT', sessionId })}
+          notice={state.notice === 'save-failed' ? 'Gagal menyimpan, coba lagi 🤏' : undefined}
         />
       );
     }

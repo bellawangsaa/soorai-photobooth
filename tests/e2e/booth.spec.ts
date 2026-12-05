@@ -73,9 +73,48 @@ test('empty name shows inline validation', async ({ page }) => {
   const input = page.getByLabel('Nama kamu');
   await expect(input).toBeFocused({ timeout: 20_000 });
   await input.press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'nama' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Tulis nama kamu dulu, ya.' })).toBeVisible();
   await expect(page.getByLabel('Nama kamu')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
+});
+
+test('logo never sits inside an animated or filtered layer', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 20_000 });
+  const logos = page.getByRole('img', { name: /Beyond The Visual/ });
+  expect(await logos.count()).toBeGreaterThan(0);
+  for (const logo of await logos.all()) {
+    const offenders = await logo.evaluate((el) => {
+      const bad: string[] = [];
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.animationName !== 'none' || cs.filter !== 'none' || /crt/i.test(n.className.toString())) {
+          bad.push(`${n.tagName}.${n.className} anim=${cs.animationName} filter=${cs.filter}`);
+        }
+      }
+      return bad;
+    });
+    expect(offenders).toEqual([]);
+  }
+});
+
+test('Escape on an idle Shoot screen returns to Name', async ({ page }) => {
+  await submitName(page);
+  await page.keyboard.press('Escape');
+  const input = page.getByLabel('Nama kamu');
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+  await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
+});
+
+test('idle Shoot screen returns to Name after 60 s', async ({ page }) => {
+  await page.clock.install();
+  await submitName(page);
+  await page.clock.fastForward(59_000);
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible();
+  await page.clock.fastForward(2_000);
+  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 5_000 });
 });
 
 test('booth key is stored and removed from the URL', async ({ page }) => {
