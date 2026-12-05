@@ -8,6 +8,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      grepInvert: /@no-camera/,
       use: {
         ...devices['Desktop Chrome'],
         permissions: ['camera'],
@@ -15,6 +16,12 @@ export default defineConfig({
           args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
         },
       },
+    },
+    {
+      // No fake-ui / fake-device flags: getUserMedia must fail.
+      name: 'chromium-no-camera',
+      grep: /@no-camera/,
+      use: { ...devices['Desktop Chrome'], permissions: [] },
     },
   ],
   webServer: {
