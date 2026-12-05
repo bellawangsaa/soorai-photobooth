@@ -41,3 +41,23 @@ test('shoot screen without camera still captures on Space @no-camera', async ({ 
   await page.keyboard.press('Space');
   await expect(page.locator('[data-slot-filled]')).toHaveCount(3, { timeout: 15_000 });
 });
+
+test('compose produces jpeg under 1MB', async ({ page }) => {
+  await page.goto('/dev/strip');
+  const img = page.locator('img[data-strip]');
+  await expect(img).toBeVisible({ timeout: 20_000 });
+  expect(await img.getAttribute('data-type')).toBe('image/jpeg');
+  expect(Number(await img.getAttribute('data-size'))).toBeLessThan(1_000_000);
+  // Full-resolution strip for visual review.
+  const dataUrl = await img.evaluate(async (el: HTMLImageElement) => {
+    const b = await (await fetch(el.src)).blob();
+    return await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result as string);
+      r.readAsDataURL(b);
+    });
+  });
+  const fs = await import('node:fs');
+  fs.mkdirSync('/private/tmp/claude-501/s/859323016126/scratchpad', { recursive: true });
+  fs.writeFileSync('/private/tmp/claude-501/s/859323016126/scratchpad/strip.png', Buffer.from(dataUrl.split(',')[1], 'base64'));
+});
