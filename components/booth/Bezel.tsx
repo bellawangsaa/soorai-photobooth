@@ -9,6 +9,8 @@ type BezelProps = {
   controls?: ReactNode;
   /** Lights the recording lamp on the top panel. */
   live?: boolean;
+  /** Corner tray indicator (offline upload queue). */
+  tray?: ReactNode;
 };
 
 function Screw({ className }: { className: string }) {
@@ -16,13 +18,14 @@ function Screw({ className }: { className: string }) {
 }
 
 /** Brushed-silver kiosk housing around an Obsidian CRT screen. */
-export function Bezel({ children, controls, live = false }: BezelProps) {
+export function Bezel({ children, controls, live = false, tray }: BezelProps) {
   return (
     <div className={styles.housing}>
       <Screw className={styles.screwTL} />
       <Screw className={styles.screwTR} />
       <Screw className={styles.screwBL} />
       <Screw className={styles.screwBR} />
+      {tray}
 
       <div className={styles.topPanel} aria-hidden="true">
         <span className={styles.vent} />
