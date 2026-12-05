@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { CONFIG } from '@/lib/config';
 import {
   validateUploadRequest,
   UploadAuthError,
   UploadRequestError,
+  UploadConfigError,
+  buildTokenOptions,
 } from '@/lib/upload/validate';
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -20,17 +21,17 @@ export async function POST(request: Request): Promise<NextResponse> {
       request,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         validateUploadRequest(pathname, clientPayload, process.env.BOOTH_KEY);
-        return {
-          allowedContentTypes: ['image/jpeg'],
-          maximumSizeInBytes: CONFIG.maxUploadBytes,
-          addRandomSuffix: false,
-        };
+        return buildTokenOptions();
       },
       onUploadCompleted: async () => {},
     });
     return NextResponse.json(json);
   } catch (e) {
     if (e instanceof UploadAuthError) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (e instanceof UploadConfigError) {
+      console.error('upload route misconfigured', e);
+      return NextResponse.json({ error: 'Server misconfigured' }, { status: 500 });
+    }
     if (e instanceof UploadRequestError) return NextResponse.json({ error: e.message }, { status: 400 });
     console.error('upload route error', e);
     return NextResponse.json({ error: 'Upload not available' }, { status: 400 });

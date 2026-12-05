@@ -22,6 +22,7 @@ interface Deps {
   upload?: typeof blobUpload;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  budgetMs?: number;
 }
 
 export async function uploadWithRetry(
@@ -33,7 +34,8 @@ export async function uploadWithRetry(
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? Date.now;
   const start = now();
-  const remaining = () => CONFIG.uploadBudgetMs - (now() - start);
+  const budget = deps.budgetMs ?? CONFIG.uploadBudgetMs;
+  const remaining = () => budget - (now() - start);
   let lastError: unknown;
 
   for (let attempt = 0; attempt < CONFIG.uploadRetries; attempt++) {

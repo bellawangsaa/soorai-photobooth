@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { validateUploadRequest, UploadAuthError } from '@/lib/upload/validate';
+import { validateUploadRequest, buildTokenOptions, UploadAuthError, UploadConfigError } from '@/lib/upload/validate';
 
 const ok = 'strips/abcDEF123_-x.jpg';
 const payload = (key: unknown) => JSON.stringify({ key });
@@ -13,8 +13,8 @@ describe('validateUploadRequest', () => {
     expect(() => validateUploadRequest(ok, payload('secre'), 'secret')).toThrow(UploadAuthError);
   });
   it('rejects a missing or empty BOOTH_KEY env', () => {
-    expect(() => validateUploadRequest(ok, payload('x'), undefined)).toThrow();
-    expect(() => validateUploadRequest(ok, payload(''), '')).toThrow();
+    expect(() => validateUploadRequest(ok, payload('x'), undefined)).toThrow(UploadConfigError);
+    expect(() => validateUploadRequest(ok, payload(''), '')).toThrow(UploadConfigError);
   });
   it('rejects bad pathnames', () => {
     for (const p of ['strips/../x.jpg', 'strips/short.jpg', 'other/abcDEF123_-x.jpg', 'strips/abcDEF123_-x.png', 'strips/abcDEF123_-xy.jpg'])
@@ -23,6 +23,24 @@ describe('validateUploadRequest', () => {
   it('rejects malformed, absent or non-string-key payloads with an Error', () => {
     for (const p of [null, '', '{not json', '123', 'null', payload(42)])
       expect(() => validateUploadRequest(ok, p, 'secret')).toThrow(Error);
+  });
+});
+
+describe('missing client key', () => {
+  it('is an auth failure', () => {
+    expect(() => validateUploadRequest(ok, payload(null), 'secret')).toThrow(UploadAuthError);
+    expect(() => validateUploadRequest(ok, '{}', 'secret')).toThrow(UploadAuthError);
+  });
+});
+
+describe('buildTokenOptions', () => {
+  it('allows overwrite so retries are idempotent', () => {
+    expect(buildTokenOptions()).toMatchObject({
+      allowedContentTypes: ['image/jpeg'],
+      maximumSizeInBytes: 3_000_000,
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
   });
 });
 

@@ -68,6 +68,28 @@ describe('uploadWithRetry', () => {
   });
 });
 
+describe('hung attempt', () => {
+  it('is aborted by the budget signal and ends in UploadFailedError', async () => {
+    let aborted = false;
+    const upload = vi.fn(
+      (_p: string, _b: unknown, o: { abortSignal?: AbortSignal }) =>
+        new Promise<never>((_, reject) => {
+          o.abortSignal!.addEventListener('abort', () => {
+            aborted = true;
+            reject(new Error('aborted'));
+          });
+        }),
+    );
+    const t0 = Date.now();
+    await expect(
+      uploadWithRetry(blob, 'abcDEF123_-x', { upload: upload as never, budgetMs: 50 }),
+    ).rejects.toBeInstanceOf(UploadFailedError);
+    expect(aborted).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('boothKey', () => {
   afterEach(() => vi.unstubAllGlobals());
 
