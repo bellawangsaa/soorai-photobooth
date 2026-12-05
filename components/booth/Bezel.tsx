@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react';
+import { Logo } from '@/components/Logo';
+import styles from './booth.module.css';
+
+type BezelProps = {
+  /** The screen: video, overlay and on-screen UI. */
+  children: ReactNode;
+  /** Hardware strip under the screen, right of the logo plate (slots, status). */
+  controls?: ReactNode;
+  /** Lights the recording lamp on the top panel. */
+  live?: boolean;
+};
+
+function Screw({ className }: { className: string }) {
+  return <span className={`${styles.screw} ${className}`} aria-hidden="true" />;
+}
+
+/** Brushed-silver kiosk housing around an Obsidian CRT screen. */
+export function Bezel({ children, controls, live = false }: BezelProps) {
+  return (
+    <div className={styles.housing}>
+      <Screw className={styles.screwTL} />
+      <Screw className={styles.screwTR} />
+      <Screw className={styles.screwBL} />
+      <Screw className={styles.screwBR} />
+
+      <div className={styles.topPanel} aria-hidden="true">
+        <span className={styles.vent} />
+        <span className={styles.lensWell}>
+          <span className={styles.lens} />
+          <span className={`${styles.lamp} ${live ? styles.lampOn : ''}`} />
+        </span>
+        <span className={styles.vent} />
+      </div>
+
+      <div className={styles.screenWell}>
+        <div className={styles.screen}>{children}</div>
+      </div>
+
+      <div className={styles.bottomPanel}>
+        <div className={styles.logoPlate}>
+          <Logo variant="white" height={32} />
+        </div>
+        <span className={styles.grille} aria-hidden="true" />
+        <div className={styles.controls}>{controls}</div>
+      </div>
+    </div>
+  );
+}

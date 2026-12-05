@@ -22,6 +22,9 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
   useEffect(() => {
     document.body.dataset.tracking = status;
   }, [status]);
+  useEffect(() => () => {
+    delete document.body.dataset.tracking;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +61,7 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
 
         let lastTime = -1;
         let lastTs = 0;
+        let detectErrorLogged = false;
         const loop = () => {
           if (cancelled) return;
           if (video.readyState >= 2 && video.currentTime !== lastTime) {
@@ -77,13 +81,20 @@ export function useHandTracking(videoRef: RefObject<HTMLVideoElement | null>): {
               }
               handsRef.current = { tips, ratios };
             } catch (e) {
-              console.error('detectForVideo failed', e);
+              // A persistent failure would otherwise log every frame.
+              if (!detectErrorLogged) {
+                detectErrorLogged = true;
+                console.error('detectForVideo failed', e);
+              }
             }
           }
           raf = requestAnimationFrame(loop);
         };
         raf = requestAnimationFrame(loop);
       } catch (err) {
+        // Stream started but play() or landmarker init failed: release the camera now.
+        stream.getTracks().forEach((t) => t.stop());
+        if (videoRef.current) videoRef.current.srcObject = null;
         if (cancelled) return;
         console.error(err);
         setStatus('error');

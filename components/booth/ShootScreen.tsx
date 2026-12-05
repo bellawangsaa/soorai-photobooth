@@ -1,0 +1,163 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { CONFIG } from '@/lib/config';
+import { fileSafeName } from '@/lib/name';
+import type { Shot } from '@/lib/session';
+import { runShotSequence } from '@/lib/shotSequence';
+import { useHandTracking } from '@/lib/tracking/useHandTracking';
+import { Bezel } from './Bezel';
+import { DigitalClock } from './DigitalClock';
+import { captureFrame, useShootOverlay } from './useShootOverlay';
+import styles from './booth.module.css';
+
+type ShootScreenProps = {
+  name: string;
+  sessionId: number;
+  running: boolean;
+  onStart(): void;
+  onShot(shot: Shot): void;
+};
+
+export function ShootScreen({ name, sessionId, running, onStart, onShot }: ShootScreenProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const { status, handsRef } = useHandTracking(videoRef);
+
+  const [count, setCount] = useState<number | null>(null);
+  const [thumbs, setThumbs] = useState<string[]>([]);
+
+  // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
+  const title = `${fileSafeName(name)}_favourite_person.jpeg`;
+  const titleRef = useRef(title);
+  const runningRef = useRef(running);
+  const onStartRef = useRef(onStart);
+  const onShotRef = useRef(onShot);
+  useEffect(() => {
+    titleRef.current = title;
+    runningRef.current = running;
+    onStartRef.current = onStart;
+    onShotRef.current = onShot;
+  });
+
+  const startRef = useRef(() => {
+    if (!runningRef.current) onStartRef.current();
+  });
+
+  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef: startRef });
+
+  // Clear the slots for a new guest or a new run (state reset during render, not in an effect).
+  const [prev, setPrev] = useState({ sessionId, running });
+  if (prev.sessionId !== sessionId || prev.running !== running) {
+    if (prev.sessionId !== sessionId || (running && !prev.running)) setThumbs([]);
+    setPrev({ sessionId, running });
+  }
+
+  // Space is the fallback trigger.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      e.preventDefault();
+      if (e.repeat) return;
+      startRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    let cancelled = false;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const t = setTimeout(() => {
+          timers.delete(t);
+          resolve();
+        }, ms);
+        timers.add(t);
+      });
+
+    runShotSequence({
+      shots: CONFIG.shots,
+      countdownSec: CONFIG.countdownSec,
+      sleep,
+      onTick: (n) => {
+        if (!cancelled) setCount(n);
+      },
+      onShot: () => {
+        if (cancelled) return;
+        setCount(null);
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        flashRef.current?.animate([{ opacity: calm ? 0.4 : 0.95 }, { opacity: 0 }], {
+          duration: calm ? 250 : 420,
+          easing: 'ease-out',
+        });
+        const dataUrl = captureFrame(videoRef.current, windowRef.current, titleRef.current);
+        setThumbs((t) => [...t, dataUrl]);
+        onShotRef.current({ dataUrl });
+      },
+    }).finally(() => {
+      if (!cancelled) setCount(null);
+    });
+
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      timers.clear();
+      setCount(null);
+    };
+  }, [running, windowRef]);
+
+  const noCamera = status === 'no-camera' || status === 'error';
+  const slots = Array.from({ length: CONFIG.shots }, (_, i) => thumbs[i]);
+
+  return (
+    <div className={styles.stage} data-shoot-screen data-running={running || undefined}>
+      <Bezel
+        live={running}
+        controls={
+          <>
+            <ol className={styles.slots} aria-label="Foto">
+              {slots.map((src, i) => (
+                <li
+                  key={i}
+                  className={`${styles.slot} ${src ? styles.slotFilled : ''}`}
+                  data-slot-filled={src ? '' : undefined}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- data URL thumbnail */}
+                  {src ? <img src={src} alt={`Foto ${i + 1}`} /> : null}
+                  <span className={styles.slotNum}>{i + 1}</span>
+                </li>
+              ))}
+            </ol>
+            <DigitalClock value={`${thumbs.length}/${CONFIG.shots}`} label={`${thumbs.length} dari ${CONFIG.shots} foto`} />
+          </>
+        }
+      >
+        <video ref={videoRef} className={styles.video} muted playsInline />
+        <canvas ref={canvasRef} className={styles.overlay} />
+        <div className={styles.scanlines} aria-hidden="true" />
+
+        {noCamera ? (
+          <div className={styles.notice} role="alert">
+            <p className={styles.noticeTitle}>Kamera tidak bisa diakses</p>
+            <p className={styles.noticeBody}>Tekan Spasi untuk tetap memotret.</p>
+          </div>
+        ) : null}
+
+        {count !== null ? (
+          <div className={styles.countdown} aria-live="assertive">
+            <DigitalClock value={String(count)} size="lg" label={`${count}`} />
+          </div>
+        ) : !running && !noCamera ? (
+          <p className={styles.hint}>
+            {status === 'loading' ? 'Menyalakan kamera…' : 'Cubit & tahan untuk mulai 🤏'}
+          </p>
+        ) : null}
+
+        <div ref={flashRef} className={styles.flash} aria-hidden="true" />
+      </Bezel>
+    </div>
+  );
+}

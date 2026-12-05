@@ -1,0 +1,143 @@
+'use client';
+import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
+import { BRAND } from '@/lib/brand';
+import { drawRetroWindow } from '@/lib/strip/drawWindow';
+import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
+import { windowFromOneHand, windowFromTwoHands, type WindowRect } from '@/lib/tracking/geometry';
+import { createSmoother } from '@/lib/tracking/smoothing';
+import type { HandsData } from '@/lib/tracking/useHandTracking';
+
+export const FALLBACK_W = 1280;
+export const FALLBACK_H = 720;
+
+/** Frame size of the video, or a 16:9 fallback when there is no camera. */
+export function frameSize(video: HTMLVideoElement | null) {
+  if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+    return { w: video.videoWidth, h: video.videoHeight };
+  }
+  return { w: FALLBACK_W, h: FALLBACK_H };
+}
+
+/** The hand with the smallest non-null pinch ratio, if any. */
+function mostPinched(hands: HandsData): { ratio: number; tip: Pt } | null {
+  let best: { ratio: number; tip: Pt } | null = null;
+  for (let i = 0; i < hands.ratios.length; i++) {
+    const r = hands.ratios[i];
+    const tip = hands.tips[i];
+    if (r !== null && tip && (!best || r < best.ratio)) best = { ratio: r, tip };
+  }
+  return best;
+}
+
+function drawRing(ctx: CanvasRenderingContext2D, tip: Pt, progress: number) {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  const s = W / FALLBACK_W;
+  const r = 26 * s;
+  const x = tip.x * W;
+  const y = tip.y * H;
+  const start = -Math.PI / 2;
+  ctx.save();
+  ctx.lineWidth = 7 * s;
+  ctx.strokeStyle = 'rgba(17,17,20,0.55)';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 3 * s;
+  ctx.strokeStyle = 'rgba(242,241,235,0.85)';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 7 * s;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = BRAND.vermilion;
+  ctx.beginPath();
+  ctx.arc(x, y, r, start, start + Math.PI * 2 * progress);
+  ctx.stroke();
+  ctx.fillStyle = progress >= 1 ? BRAND.vermilion : BRAND.ivory;
+  ctx.beginPath();
+  ctx.arc(x, y, 4 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Runs the overlay rAF loop: smoothed window, pinch ring, pinch trigger.
+ * Reads refs only; never sets React state. Returns the current window rect ref
+ * so a capture can print exactly what is on screen.
+ */
+export function useShootOverlay(opts: {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  handsRef: MutableRefObject<HandsData>;
+  runningRef: MutableRefObject<boolean>;
+  titleRef: MutableRefObject<string>;
+  onPinchRef: MutableRefObject<() => void>;
+}): MutableRefObject<WindowRect | null> {
+  const windowRef = useRef<WindowRect | null>(null);
+  const { videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef } = opts;
+
+  useEffect(() => {
+    const smoother = createSmoother();
+    const pinch = createPinchDetector();
+    let raf = 0;
+
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return;
+      const video = videoRef.current;
+      const { w, h } = frameSize(video);
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      const aspect = w / h;
+
+      const hands = handsRef.current;
+      const tips = hands.tips;
+      const raw =
+        tips.length >= 2
+          ? windowFromTwoHands(tips[0], tips[1], aspect)
+          : tips.length === 1
+            ? windowFromOneHand(tips[0], aspect)
+            : null;
+      const rect = smoother.next(raw);
+      windowRef.current = rect;
+
+      const p = mostPinched(hands);
+      const state = pinch.update(p ? p.ratio : null, performance.now());
+      if (state.fired && !runningRef.current) onPinchRef.current();
+
+      ctx.clearRect(0, 0, w, h);
+      if (rect) drawRetroWindow(ctx, video, rect, titleRef.current, true);
+      if (p && state.closed && !runningRef.current) drawRing(ctx, p.tip, state.progress);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef]);
+
+  return windowRef;
+}
+
+/** Mirrored video frame (or Obsidian placeholder) plus the current window, at full video resolution. */
+export function captureFrame(video: HTMLVideoElement | null, rect: WindowRect | null, title: string): string {
+  const { w, h } = frameSize(video);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  const live = video && video.readyState >= 2 && video.videoWidth > 0;
+  if (live) {
+    ctx.save();
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = BRAND.obsidian;
+    ctx.fillRect(0, 0, w, h);
+  }
+  if (rect) drawRetroWindow(ctx, live ? video : null, rect, title, true);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}

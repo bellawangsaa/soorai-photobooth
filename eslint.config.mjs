@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored MediaPipe WASM glue and model, copied in by postinstall (gitignored).
+    "public/mediapipe/**",
+    "public/models/**",
   ]),
 ]);
 
