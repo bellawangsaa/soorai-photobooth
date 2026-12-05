@@ -1,0 +1,6 @@
+.DS_Store
+*.MP4
+*.mp4
+*.pdf
+.playwright-mcp/
+.superpowers/
