@@ -483,3 +483,45 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Start button: the only way to begin a session (pinch-to-start is off by default). */
+.startArea {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75em;
+}
+.startArea .hint {
+  position: static;
+  transform: none;
+}
+.startButton {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(20px, 2.8cqw, 34px);
+  letter-spacing: 0.01em;
+  color: var(--ivory);
+  background: var(--vermilion);
+  border: 0;
+  border-radius: 999px;
+  padding: 0.6em 1.8em;
+  cursor: pointer;
+  box-shadow: 0 6px 0 var(--oxblood);
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+}
+.startButton:hover {
+  filter: brightness(1.08);
+}
+.startButton:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--oxblood);
+}
+.startButton:focus-visible {
+  outline: 3px solid var(--ivory);
+  outline-offset: 4px;
+}

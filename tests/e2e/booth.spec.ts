@@ -177,6 +177,7 @@ test('full loop online', async ({ page }) => {
   await expect(page.locator('[data-shoot-screen]')).toBeVisible();
   await expect(page.locator('[data-slot-filled]')).toHaveCount(0);
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeVisible({ timeout: 10_000 });
 });
 
 test('offline mode', async ({ page }) => {
@@ -205,7 +206,7 @@ test('hand model fails but the camera works: real photos via Space, no camera er
   await mockUploadOk(page);
   await openBooth(page);
   await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
-  await expect(page.getByText('Tekan spasi untuk foto')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeVisible();
   await expect(page.getByText('Kamera tidak bisa diakses')).toHaveCount(0);
   // The video keeps running.
   expect(await page.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.srcObject !== null)).toBe(true);
@@ -259,3 +260,17 @@ test('rejected booth key: one token request, guest gets the offline path, KEY ma
   expect(log[0]).not.toHaveProperty('name');
 });
 
+test('Start button starts the session; a pinch alone never does', async ({ page }) => {
+  const puts = await mockUploadOk(page);
+  await openBooth(page);
+  const start = page.getByRole('button', { name: 'Mulai foto' });
+  await expect(start).toBeVisible();
+  // Nothing starts on its own while idle.
+  await page.waitForTimeout(1_500);
+  await expect(page.locator('[data-shoot-screen][data-running]')).toHaveCount(0);
+  await start.click();
+  await expect(page.locator('[data-shoot-screen][data-running]')).toBeAttached();
+  await expect(start).toHaveCount(0);
+  await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
+  expect(puts).toHaveLength(1);
+});

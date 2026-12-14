@@ -41,6 +41,8 @@ export function ShootScreen({
 
   const [count, setCount] = useState<number | null>(null);
   const [thumbs, setThumbs] = useState<string[]>([]);
+  // The video has frames (the hand model may still be loading): the Start button can show.
+  const [videoReady, setVideoReady] = useState(false);
 
   // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
   const runningRef = useRef(running);
@@ -171,7 +173,14 @@ export function ShootScreen({
           </>
         }
       >
-        <video ref={videoRef} className={styles.video} muted playsInline />
+        <video
+          ref={videoRef}
+          className={styles.video}
+          muted
+          playsInline
+          onLoadedData={() => setVideoReady(true)}
+          onPlaying={() => setVideoReady(true)}
+        />
         <canvas ref={canvasRef} className={styles.overlay} aria-hidden="true" />
         <div className={styles.scanlines} aria-hidden="true" />
 
@@ -186,15 +195,22 @@ export function ShootScreen({
           <div className={styles.countdown} aria-live="assertive">
             <DigitalClock value={String(count)} size="lg" label={`${count}`} />
           </div>
-        ) : !running && !noCamera ? (
-          <p className={styles.hint}>
-            {notice ??
-              (status === 'loading'
-                ? 'Menyalakan kamera…'
-                : status === 'no-tracking'
-                  ? 'Tekan spasi untuk foto'
-                  : 'Cubit & tahan untuk mulai 🤏')}
-          </p>
+        ) : !running && !videoReady && !noCamera ? (
+          <p className={styles.hint}>Menyalakan kamera…</p>
+        ) : !running ? (
+          <div className={styles.startArea}>
+            {notice ? <p className={styles.hint}>{notice}</p> : null}
+            <button
+              type="button"
+              className={styles.startButton}
+              data-start-button
+              onClick={() => {
+                if (canStartWithSpace(statusRef.current, videoRef.current)) startRef.current();
+              }}
+            >
+              Mulai foto
+            </button>
+          </div>
         ) : null}
 
         <div ref={flashRef} className={styles.flash} aria-hidden="true" />

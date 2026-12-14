@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { BRAND } from '@/lib/brand';
+import { CONFIG } from '@/lib/config';
 import { coverCrop } from '@/lib/strip/capture';
 import { boxLabel, drawDetectionBox } from '@/lib/strip/drawWindow';
 import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
@@ -104,7 +105,7 @@ export function useShootOverlay(opts: {
       const rect = smoother.next(raw);
       windowRef.current = rect;
 
-      const p = mostPinched(hands);
+      const p = CONFIG.pinchToStart ? mostPinched(hands) : null;
       const state = pinch.update(p ? p.ratio : null, performance.now());
       if (state.fired && !runningRef.current) onPinchRef.current();
 
