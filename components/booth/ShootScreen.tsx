@@ -43,6 +43,9 @@ export function ShootScreen({
   const [thumbs, setThumbs] = useState<string[]>([]);
   // The video has frames (the hand model may still be loading): the Start button can show.
   const [videoReady, setVideoReady] = useState(false);
+  // Pressed Start: from now on a pinch takes the photos (reset for every guest).
+  const [armed, setArmed] = useState(false);
+  const armedRef = useRef(false);
 
   // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
   const runningRef = useRef(running);
@@ -52,6 +55,7 @@ export function ShootScreen({
   const statusRef = useRef(status);
   useEffect(() => {
     statusRef.current = status;
+    armedRef.current = armed;
     runningRef.current = running;
     onStartRef.current = onStart;
     onShotRef.current = onShot;
@@ -62,7 +66,7 @@ export function ShootScreen({
     if (!runningRef.current) onStartRef.current();
   });
 
-  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, onPinchRef: startRef });
+  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, onPinchRef: startRef, pinchArmedRef: armedRef });
 
   // Clear the slots for a new guest or a new run (state reset during render, not in an effect).
   const [prev, setPrev] = useState({ sessionId, running });
@@ -149,6 +153,9 @@ export function ShootScreen({
   const noCamera = status === 'no-camera';
   const slots = Array.from({ length: CONFIG.shots }, (_, i) => thumbs[i]);
 
+  // The hand model is running or still loading, so a pinch can (soon) take the photos.
+  const canPinch = status === 'ready' || status === 'loading';
+
   return (
     <div className={styles.stage} data-shoot-screen data-running={running || undefined}>
       <Bezel
@@ -193,10 +200,12 @@ export function ShootScreen({
 
         {count !== null ? (
           <div className={styles.countdown} aria-live="assertive">
-            <DigitalClock value={String(count)} size="lg" label={`${count}`} />
+            <DigitalClock value={String(count)} size="md" label={`${count}`} />
           </div>
         ) : !running && !videoReady && !noCamera ? (
           <p className={styles.hint}>Menyalakan kamera…</p>
+        ) : !running && armed && canPinch ? (
+          <p className={styles.hint}>{notice ?? 'Cubit & tahan untuk foto 🤏'}</p>
         ) : !running ? (
           <div className={styles.startArea}>
             {notice ? <p className={styles.hint}>{notice}</p> : null}
@@ -205,10 +214,15 @@ export function ShootScreen({
               className={styles.startButton}
               data-start-button
               onClick={() => {
-                if (canStartWithSpace(statusRef.current, videoRef.current)) startRef.current();
+                // With hand tracking: Start arms the pinch. Without it (model or camera
+                // failed) a pinch can't happen, so Start takes the photos directly.
+                if (statusRef.current === 'ready' || statusRef.current === 'loading') {
+                  armedRef.current = true;
+                  setArmed(true);
+                } else if (canStartWithSpace(statusRef.current, videoRef.current)) startRef.current();
               }}
             >
-              Mulai foto
+              Mulai
             </button>
           </div>
         ) : null}

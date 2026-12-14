@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { BRAND } from '@/lib/brand';
-import { CONFIG } from '@/lib/config';
 import { coverCrop } from '@/lib/strip/capture';
 import { boxLabel, drawDetectionBox } from '@/lib/strip/drawWindow';
 import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
@@ -74,9 +73,11 @@ export function useShootOverlay(opts: {
   handsRef: MutableRefObject<HandsData>;
   runningRef: MutableRefObject<boolean>;
   onPinchRef: MutableRefObject<() => void>;
+  /** Pinch only counts after the guest pressed Start (too easy to trigger by accident otherwise). */
+  pinchArmedRef: MutableRefObject<boolean>;
 }): MutableRefObject<WindowRect | null> {
   const windowRef = useRef<WindowRect | null>(null);
-  const { videoRef, canvasRef, handsRef, runningRef, onPinchRef } = opts;
+  const { videoRef, canvasRef, handsRef, runningRef, onPinchRef, pinchArmedRef } = opts;
 
   useEffect(() => {
     const smoother = createSmoother();
@@ -105,7 +106,7 @@ export function useShootOverlay(opts: {
       const rect = smoother.next(raw);
       windowRef.current = rect;
 
-      const p = CONFIG.pinchToStart ? mostPinched(hands) : null;
+      const p = pinchArmedRef.current ? mostPinched(hands) : null;
       const state = pinch.update(p ? p.ratio : null, performance.now());
       if (state.fired && !runningRef.current) onPinchRef.current();
 
@@ -115,7 +116,7 @@ export function useShootOverlay(opts: {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [videoRef, canvasRef, handsRef, runningRef, onPinchRef]);
+  }, [videoRef, canvasRef, handsRef, runningRef, onPinchRef, pinchArmedRef]);
 
   return windowRef;
 }

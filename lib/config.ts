@@ -2,9 +2,6 @@ export const CONFIG = {
   eventName: 'Beyond The Visual',
   // Per-event strip content (spec 3): change here, not in lib/strip/compose.ts.
   strip: { logoSrc: '/brand/btv-logo-white.png', jpegQuality: 0.85 },
-  // Pinch-and-hold to start was too easy to trigger by accident: the Start button
-  // (or Space) starts a session. Set true to bring the pinch trigger back.
-  pinchToStart: false,
   pinchHoldMs: 500,
   pinchClose: 0.25,
   pinchOpen: 0.35,

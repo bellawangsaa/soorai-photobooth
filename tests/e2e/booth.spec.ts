@@ -177,7 +177,7 @@ test('full loop online', async ({ page }) => {
   await expect(page.locator('[data-shoot-screen]')).toBeVisible();
   await expect(page.locator('[data-slot-filled]')).toHaveCount(0);
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Mulai', exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
 test('offline mode', async ({ page }) => {
@@ -206,7 +206,7 @@ test('hand model fails but the camera works: real photos via Space, no camera er
   await mockUploadOk(page);
   await openBooth(page);
   await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Mulai foto' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mulai', exact: true })).toBeVisible();
   await expect(page.getByText('Kamera tidak bisa diakses')).toHaveCount(0);
   // The video keeps running.
   expect(await page.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.srcObject !== null)).toBe(true);
@@ -260,17 +260,43 @@ test('rejected booth key: one token request, guest gets the offline path, KEY ma
   expect(log[0]).not.toHaveProperty('name');
 });
 
-test('Start button starts the session; a pinch alone never does', async ({ page }) => {
+test('Start arms the pinch: nothing starts on its own, then the pinch hint shows', async ({ page }) => {
   const puts = await mockUploadOk(page);
   await openBooth(page);
-  const start = page.getByRole('button', { name: 'Mulai foto' });
+  await expect(page.locator('body[data-tracking="ready"]')).toBeAttached({ timeout: 20_000 });
+  const start = page.getByRole('button', { name: 'Mulai', exact: true });
   await expect(start).toBeVisible();
-  // Nothing starts on its own while idle.
+  await start.click();
+  // Armed, waiting for a pinch: the button is gone, no sequence has started.
+  await expect(page.getByText('Cubit & tahan untuk foto 🤏')).toBeVisible();
+  await expect(start).toHaveCount(0);
   await page.waitForTimeout(1_500);
   await expect(page.locator('[data-shoot-screen][data-running]')).toHaveCount(0);
-  await start.click();
-  await expect(page.locator('[data-shoot-screen][data-running]')).toBeAttached();
-  await expect(start).toHaveCount(0);
+  // Space (operator fallback) still takes the photos.
+  await page.keyboard.press('Space');
   await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
   expect(puts).toHaveLength(1);
+});
+
+test('without hand tracking, Start takes the photos directly', async ({ page }) => {
+  await page.route('**/models/hand_landmarker.task', (route) => route.fulfill({ status: 404, body: '' }));
+  await mockUploadOk(page);
+  await openBooth(page);
+  await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Mulai', exact: true }).click();
+  await expect(page.locator('[data-shoot-screen][data-running]')).toBeAttached();
+  await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
+});
+
+test('countdown sits small in the corner, not over the guest', async ({ page }) => {
+  await mockUploadOk(page);
+  await openBooth(page);
+  await page.keyboard.press('Space');
+  const cd = page.locator('[data-shoot-screen] [aria-live="assertive"]');
+  await expect(cd).toBeVisible({ timeout: 5_000 });
+  const box = (await cd.boundingBox())!;
+  const screen = (await page.locator('video').boundingBox())!;
+  expect(box.width * box.height).toBeLessThan(screen.width * screen.height * 0.06);
+  expect(box.x + box.width / 2).toBeGreaterThan(screen.x + screen.width * 0.75);
+  expect(box.y + box.height / 2).toBeLessThan(screen.y + screen.height * 0.25);
 });
