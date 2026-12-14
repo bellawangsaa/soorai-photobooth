@@ -354,3 +354,28 @@ test('countdown sits small in the corner, not over the guest', async ({ page }) 
   expect(box.x + box.width / 2).toBeGreaterThan(screen.x + screen.width * 0.75);
   expect(box.y + box.height / 2).toBeLessThan(screen.y + screen.height * 0.25);
 });
+
+test('the red box is printed into every photo, even without hands in frame', async ({ page }) => {
+  await mockUploadOk(page);
+  await openBooth(page);
+  await page.keyboard.press('Space');
+  // Check each shot as it lands (after the 3rd the screen moves on to saving).
+  for (const n of [1, 2]) {
+    await expect(page.locator('[data-slot-filled]')).toHaveCount(n, { timeout: 15_000 });
+    const img = page.locator('[data-slot-filled] img').nth(n - 1);
+    const redPixels = await img.evaluate(async (el: HTMLImageElement) => {
+      await el.decode();
+      const c = document.createElement('canvas');
+      c.width = el.naturalWidth;
+      c.height = el.naturalHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(el, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      // Vermilion #C72B08, allowing for JPEG error.
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 160 && d[i + 1] < 90 && d[i + 2] < 60) n++;
+      return n;
+    });
+    expect(redPixels).toBeGreaterThan(500);
+  }
+});

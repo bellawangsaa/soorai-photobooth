@@ -27,3 +27,25 @@ export function windowFromOneHand(tip: Pt, videoAspect: number): WindowRect {
   const h = heightFor(w, videoAspect);
   return { cx: tip.x, cy: tip.y + h / 2, w, h, angle: 0 };
 }
+
+/** Box used for the photos when no hand was ever seen: centred, a bit under half the width. */
+export function defaultShotRect(videoAspect: number): WindowRect {
+  const w = 0.45;
+  return { cx: 0.5, cy: 0.5, w, h: heightFor(w, videoAspect), angle: 0 };
+}
+
+/**
+ * The box to show and print. Idle: only while hands are tracked. During a shot sequence
+ * the box must always land in the photos, even if the guest lowers their hands: keep the
+ * last tracked box, or a centred default if none was ever seen.
+ */
+export function boxForFrame(
+  tracked: WindowRect | null,
+  lastTracked: WindowRect | null,
+  running: boolean,
+  videoAspect: number,
+): WindowRect | null {
+  if (tracked) return tracked;
+  if (!running) return null;
+  return lastTracked ?? defaultShotRect(videoAspect);
+}

@@ -41,3 +41,24 @@ describe('windowFromOneHand', () => {
     expect(r.cy).toBeCloseTo(0.2 + r.h / 2);
   });
 });
+
+describe('boxForFrame (red box always printed during a sequence)', () => {
+  const r = { cx: 0.3, cy: 0.4, w: 0.3, h: 0.4, angle: 0.1 };
+  it('uses the tracked box when hands are visible', async () => {
+    const { boxForFrame } = await import('@/lib/tracking/geometry');
+    expect(boxForFrame(r, null, false, 16 / 9)).toBe(r);
+    expect(boxForFrame(r, null, true, 16 / 9)).toBe(r);
+  });
+  it('shows nothing while idle without hands', async () => {
+    const { boxForFrame } = await import('@/lib/tracking/geometry');
+    expect(boxForFrame(null, r, false, 16 / 9)).toBeNull();
+  });
+  it('keeps the last box, or a centred default, while shooting', async () => {
+    const { boxForFrame } = await import('@/lib/tracking/geometry');
+    expect(boxForFrame(null, r, true, 16 / 9)).toBe(r);
+    const d = boxForFrame(null, null, true, 16 / 9)!;
+    expect(d).toMatchObject({ cx: 0.5, cy: 0.5, w: 0.45, angle: 0 });
+    expect(d.h).toBeGreaterThan(0);
+    expect(d.h).toBeLessThan(1);
+  });
+});

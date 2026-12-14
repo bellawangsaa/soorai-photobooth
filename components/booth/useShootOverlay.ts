@@ -4,7 +4,7 @@ import { BRAND } from '@/lib/brand';
 import { coverCrop } from '@/lib/strip/capture';
 import { boxLabel, drawDetectionBox } from '@/lib/strip/drawWindow';
 import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
-import { windowFromOneHand, windowFromTwoHands, type WindowRect } from '@/lib/tracking/geometry';
+import { boxForFrame, windowFromOneHand, windowFromTwoHands, type WindowRect } from '@/lib/tracking/geometry';
 import { createSmoother } from '@/lib/tracking/smoothing';
 import type { HandsData } from '@/lib/tracking/useHandTracking';
 
@@ -79,6 +79,7 @@ export function useShootOverlay(opts: {
 
   useEffect(() => {
     const smoother = createSmoother();
+    let lastTracked: WindowRect | null = null;
     const pinch = createPinchDetector();
     let raf = 0;
 
@@ -101,7 +102,10 @@ export function useShootOverlay(opts: {
           : tips.length === 1
             ? windowFromOneHand(tips[0], aspect)
             : null;
-      const rect = smoother.next(raw);
+      const tracked = smoother.next(raw);
+      if (tracked) lastTracked = tracked;
+      // While shooting, the box stays (last position, or centred) so it is in every photo.
+      const rect = boxForFrame(tracked, lastTracked, runningRef.current, aspect);
       windowRef.current = rect;
 
       const p = mostPinched(hands);

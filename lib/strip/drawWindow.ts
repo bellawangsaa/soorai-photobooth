@@ -20,7 +20,7 @@ export function boxLabel(d = new Date()): string {
 
 /** Stroke and label sizes in canvas pixels for a canvas of width W. */
 export function boxMetrics(W: number) {
-  const line = Math.max(2, Math.round(W / 400));
+  const line = Math.max(3, Math.round(W / 320));
   const labelH = Math.max(14, Math.round(W * 0.026));
   return { line, labelH };
 }
