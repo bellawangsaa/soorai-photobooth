@@ -3,6 +3,8 @@ import { CONFIG } from '@/lib/config';
 export type Shot = { dataUrl: string };
 
 export type State =
+  /** Cover screen: camera off until the guest presses Mulai. */
+  | { screen: 'start'; sessionId: number }
   | {
       screen: 'shoot';
       sessionId: number;
@@ -16,10 +18,14 @@ export type State =
   | { screen: 'offline'; sessionId: number; stripUrl: string; code: string; deadline: number };
 
 export type Action =
+  /** Mulai on the cover: camera on, a new guest session begins. */
+  | { type: 'BEGIN' }
   | { type: 'START_SEQUENCE' }
   | { type: 'SHOT_TAKEN'; sessionId: number; shot: Shot }
   /** The shot sequence broke mid-run: drop partial shots so the guest can pinch again. */
   | { type: 'SEQUENCE_FAILED'; sessionId: number }
+  /** Nobody started a sequence for a while (guest walked away): back to the cover. */
+  | { type: 'CANCEL_SHOOT'; sessionId: number }
   /** The strip could not be composed: back to Shoot to retake, same guest. */
   | { type: 'SAVE_FAILED'; sessionId: number }
   | { type: 'UPLOAD_OK'; sessionId: number; stripUrl: string; pageUrl: string; now: number }
@@ -27,15 +33,13 @@ export type Action =
   | { type: 'UPLOAD_OFFLINE'; sessionId: number; stripUrl: string; code: string; now: number }
   | { type: 'FINISH' };
 
-/** A fresh Shoot screen for the next guest. */
-function nextGuest(sessionId: number): State {
-  return { screen: 'shoot', sessionId: sessionId + 1, running: false, shots: [] };
-}
-
-export const initialState: State = nextGuest(0);
+export const initialState: State = { screen: 'start', sessionId: 0 };
 
 export function reducer(s: State, a: Action): State {
   switch (a.type) {
+    case 'BEGIN':
+      if (s.screen !== 'start') return s;
+      return { screen: 'shoot', sessionId: s.sessionId + 1, running: false, shots: [] };
     case 'START_SEQUENCE': {
       if (s.screen !== 'shoot' || s.running) return s;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drop the retry notice
@@ -53,6 +57,9 @@ export function reducer(s: State, a: Action): State {
     case 'SEQUENCE_FAILED':
       if (s.screen !== 'shoot' || a.sessionId !== s.sessionId) return s;
       return { ...s, running: false, shots: [] };
+    case 'CANCEL_SHOOT':
+      if (s.screen !== 'shoot' || s.running || a.sessionId !== s.sessionId) return s;
+      return { screen: 'start', sessionId: s.sessionId };
     case 'SAVE_FAILED':
       if (s.screen !== 'uploading' || a.sessionId !== s.sessionId) return s;
       return { screen: 'shoot', sessionId: s.sessionId, running: false, shots: [], notice: 'save-failed' };
@@ -76,6 +83,6 @@ export function reducer(s: State, a: Action): State {
       };
     case 'FINISH':
       if (s.screen !== 'qr' && s.screen !== 'offline') return s;
-      return nextGuest(s.sessionId);
+      return { screen: 'start', sessionId: s.sessionId };
   }
 }

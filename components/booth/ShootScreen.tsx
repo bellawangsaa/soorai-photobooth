@@ -22,8 +22,12 @@ type ShootScreenProps = {
   notice?: string;
   /** Offline-queue tray, passed through to the Bezel. */
   tray?: ReactNode;
+  /** Hands are in frame (polled): the guest is still here, so the idle timer resets. */
+  onActivity?(): void;
 };
 
+/** How often hand presence is reported as activity. */
+const ACTIVITY_POLL_MS = 500;
 
 export function ShootScreen({
   sessionId,
@@ -33,6 +37,7 @@ export function ShootScreen({
   onSequenceError,
   notice,
   tray,
+  onActivity,
 }: ShootScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,11 +46,8 @@ export function ShootScreen({
 
   const [count, setCount] = useState<number | null>(null);
   const [thumbs, setThumbs] = useState<string[]>([]);
-  // The video has frames (the hand model may still be loading): the Start button can show.
+  // The video has frames (the hand model may still be loading).
   const [videoReady, setVideoReady] = useState(false);
-  // Pressed Start: from now on a pinch takes the photos (reset for every guest).
-  const [armed, setArmed] = useState(false);
-  const armedRef = useRef(false);
 
   // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
   const runningRef = useRef(running);
@@ -53,9 +55,10 @@ export function ShootScreen({
   const onShotRef = useRef(onShot);
   const onErrorRef = useRef(onSequenceError);
   const statusRef = useRef(status);
+  const onActivityRef = useRef(onActivity);
   useEffect(() => {
     statusRef.current = status;
-    armedRef.current = armed;
+    onActivityRef.current = onActivity;
     runningRef.current = running;
     onStartRef.current = onStart;
     onShotRef.current = onShot;
@@ -66,7 +69,7 @@ export function ShootScreen({
     if (!runningRef.current) onStartRef.current();
   });
 
-  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, onPinchRef: startRef, pinchArmedRef: armedRef });
+  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, onPinchRef: startRef });
 
   // Clear the slots for a new guest or a new run (state reset during render, not in an effect).
   const [prev, setPrev] = useState({ sessionId, running });
@@ -74,6 +77,14 @@ export function ShootScreen({
     if (prev.sessionId !== sessionId || (running && !prev.running)) setThumbs([]);
     setPrev({ sessionId, running });
   }
+
+  // Hands in frame count as activity (the overlay loop already reads handsRef every frame).
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (handsRef.current.tips.length > 0) onActivityRef.current?.();
+    }, ACTIVITY_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [handsRef]);
 
   // Space is the fallback trigger.
   useEffect(() => {
@@ -204,25 +215,20 @@ export function ShootScreen({
           </div>
         ) : !running && !videoReady && !noCamera ? (
           <p className={styles.hint}>Menyalakan kamera…</p>
-        ) : !running && armed && canPinch ? (
+        ) : !running && canPinch ? (
           <p className={styles.hint}>{notice ?? 'Cubit & tahan untuk foto 🤏'}</p>
         ) : !running ? (
+          // No hand tracking (model or camera failed): a pinch can't happen, so a button takes the photos.
           <div className={styles.startArea}>
             {notice ? <p className={styles.hint}>{notice}</p> : null}
             <button
               type="button"
               className={styles.startButton}
-              data-start-button
               onClick={() => {
-                // With hand tracking: Start arms the pinch. Without it (model or camera
-                // failed) a pinch can't happen, so Start takes the photos directly.
-                if (statusRef.current === 'ready' || statusRef.current === 'loading') {
-                  armedRef.current = true;
-                  setArmed(true);
-                } else if (canStartWithSpace(statusRef.current, videoRef.current)) startRef.current();
+                if (canStartWithSpace(statusRef.current, videoRef.current)) startRef.current();
               }}
             >
-              Mulai
+              Ambil foto
             </button>
           </div>
         ) : null}

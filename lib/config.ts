@@ -8,6 +8,8 @@ export const CONFIG = {
   countdownSec: 3,
   shots: 3,
   qrSeconds: 60,
+  // Shoot screen with no sequence and no hands for this long returns to the cover (camera off).
+  shootIdleSec: 60,
   uploadRetries: 3,
   uploadBudgetMs: 10000,
   // Whole save (upload + its retries) gives up after this and takes the offline path.

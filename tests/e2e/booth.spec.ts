@@ -51,9 +51,10 @@ async function mockUploadDown(page: Page) {
   );
 }
 
-/** The booth opens straight on the Shoot screen (no name step). */
+/** Cover → Mulai → Shoot screen with the camera running. */
 async function openBooth(page: Page) {
   await page.goto('/?key=test');
+  await page.getByRole('button', { name: 'Mulai', exact: true }).click({ timeout: 20_000 });
   await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   // Set by the Shoot screen's effects, which also attach the Space listener.
   await expect(page.locator('body[data-tracking]')).toBeAttached();
@@ -83,16 +84,73 @@ async function waitForSpaceReady(page: Page) {
   );
 }
 
-test('home opens straight on the Shoot screen with the logo', async ({ page }) => {
+/** Records every camera stream the page opens, so tests can check the camera is off. */
+async function trackCamera(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __streams: MediaStream[] };
+    w.__streams = [];
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const s = await orig(c);
+      w.__streams.push(s);
+      return s;
+    };
+  });
+}
+const liveTracks = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __streams: MediaStream[] }).__streams
+      .flatMap((s) => s.getTracks())
+      .filter((t) => t.readyState === 'live').length,
+  );
+
+test('home is a cover with the logo and Mulai; the camera stays off until Mulai', async ({ page }) => {
+  await trackCamera(page);
   await page.goto('/');
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-cover-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('img', { name: /Beyond The Visual/ }).first()).toBeVisible();
-  await expect(page.getByLabel('Nama kamu')).toHaveCount(0);
+  await expect(page.locator('video')).toHaveCount(0);
+  await page.waitForTimeout(1_500);
+  expect(await liveTracks(page)).toBe(0);
+  await page.getByRole('button', { name: 'Mulai', exact: true }).click();
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible();
+  await expect.poll(() => liveTracks(page), { timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+test('camera turns off again when the guest is done', async ({ page }) => {
+  await trackCamera(page);
+  await mockUploadOk(page);
+  await openBooth(page);
+  expect(await liveTracks(page)).toBeGreaterThan(0);
+  await page.keyboard.press('Space');
+  await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
+  expect(await liveTracks(page)).toBe(0);
+  await page.getByRole('button', { name: 'Selesai' }).click();
+  await expect(page.locator('[data-cover-screen]')).toBeVisible();
+  expect(await liveTracks(page)).toBe(0);
+});
+
+test('idle Shoot screen (no hands) returns to the cover after 60 s, camera off', async ({ page }) => {
+  await trackCamera(page);
+  await page.clock.install();
+  await openBooth(page);
+  // openBooth itself takes a few real seconds, which the installed clock also counts.
+  await page.clock.fastForward(45_000);
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible();
+  await page.clock.fastForward(20_000);
+  await expect(page.locator('[data-cover-screen]')).toBeVisible({ timeout: 5_000 });
+  expect(await liveTracks(page)).toBe(0);
 });
 
 test('logo never sits inside an animated or filtered layer', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
+  for (const open of [() => page.goto('/'), () => openBooth(page)]) {
+    await open();
+    await expect(page.locator('[data-cover-screen], [data-shoot-screen]').first()).toBeVisible({ timeout: 20_000 });
+    await checkLogos(page);
+  }
+});
+
+async function checkLogos(page: Page) {
   const logos = page.getByRole('img', { name: /Beyond The Visual/ });
   expect(await logos.count()).toBeGreaterThan(0);
   for (const logo of await logos.all()) {
@@ -108,11 +166,11 @@ test('logo never sits inside an animated or filtered layer', async ({ page }) =>
     });
     expect(offenders).toEqual([]);
   }
-});
+}
 
 test('booth key is stored and removed from the URL', async ({ page }) => {
   await page.goto('/?key=test');
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-cover-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/$/);
   expect(await page.evaluate(() => localStorage.getItem('booth-key'))).toBe('test');
 });
@@ -172,12 +230,13 @@ test('full loop online', async ({ page }) => {
   await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
   expect(puts).toHaveLength(1);
 
-  // Next guest: straight back to a fresh Shoot screen.
+  // Next guest: back to the cover, then a fresh Shoot screen.
   await page.getByRole('button', { name: 'Selesai' }).click();
+  await expect(page.locator('[data-cover-screen]')).toBeVisible();
+  await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mulai', exact: true }).click();
   await expect(page.locator('[data-shoot-screen]')).toBeVisible();
   await expect(page.locator('[data-slot-filled]')).toHaveCount(0);
-  await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Mulai', exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
 test('offline mode', async ({ page }) => {
@@ -190,14 +249,14 @@ test('offline mode', async ({ page }) => {
   await expect(page.getByRole('status', { name: /menunggu diunggah/ })).toBeVisible();
 });
 
-test('QR timer returns to a fresh Shoot screen after 60 s', async ({ page }) => {
+test('QR timer returns to the cover after 60 s', async ({ page }) => {
   await page.clock.install();
   await mockUploadOk(page);
   await openBooth(page);
   await page.keyboard.press('Space');
   await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
   await page.clock.fastForward(61_000);
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator('[data-cover-screen]')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
 });
 
@@ -206,7 +265,7 @@ test('hand model fails but the camera works: real photos via Space, no camera er
   await mockUploadOk(page);
   await openBooth(page);
   await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Mulai', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ambil foto' })).toBeVisible();
   await expect(page.getByText('Kamera tidak bisa diakses')).toHaveCount(0);
   // The video keeps running.
   expect(await page.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.srcObject !== null)).toBe(true);
@@ -235,7 +294,7 @@ test('hand model fails but the camera works: real photos via Space, no camera er
 
 test('no booth key stored: operator KEY marker shows at load (I2)', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-cover-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-key-status="missing"]')).toBeVisible();
   await expect(page.locator('[data-key-status="missing"]')).toHaveText('KEY ✗');
 });
@@ -260,16 +319,11 @@ test('rejected booth key: one token request, guest gets the offline path, KEY ma
   expect(log[0]).not.toHaveProperty('name');
 });
 
-test('Start arms the pinch: nothing starts on its own, then the pinch hint shows', async ({ page }) => {
+test('after Mulai the pinch hint shows and nothing starts on its own', async ({ page }) => {
   const puts = await mockUploadOk(page);
   await openBooth(page);
   await expect(page.locator('body[data-tracking="ready"]')).toBeAttached({ timeout: 20_000 });
-  const start = page.getByRole('button', { name: 'Mulai', exact: true });
-  await expect(start).toBeVisible();
-  await start.click();
-  // Armed, waiting for a pinch: the button is gone, no sequence has started.
   await expect(page.getByText('Cubit & tahan untuk foto 🤏')).toBeVisible();
-  await expect(start).toHaveCount(0);
   await page.waitForTimeout(1_500);
   await expect(page.locator('[data-shoot-screen][data-running]')).toHaveCount(0);
   // Space (operator fallback) still takes the photos.
@@ -278,12 +332,12 @@ test('Start arms the pinch: nothing starts on its own, then the pinch hint shows
   expect(puts).toHaveLength(1);
 });
 
-test('without hand tracking, Start takes the photos directly', async ({ page }) => {
+test('without hand tracking, an "Ambil foto" button takes the photos', async ({ page }) => {
   await page.route('**/models/hand_landmarker.task', (route) => route.fulfill({ status: 404, body: '' }));
   await mockUploadOk(page);
   await openBooth(page);
   await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Mulai', exact: true }).click();
+  await page.getByRole('button', { name: 'Ambil foto' }).click();
   await expect(page.locator('[data-shoot-screen][data-running]')).toBeAttached();
   await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
 });

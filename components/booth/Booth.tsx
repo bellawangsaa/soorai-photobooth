@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { CONFIG } from '@/lib/config';
+import { startIdleTimer } from '@/lib/idleTimer';
 import { initialState, reducer, type Shot } from '@/lib/session';
 import { composeStrip } from '@/lib/strip/compose';
-import { acquireCamera } from '@/lib/tracking/camera';
+import { releaseCamera } from '@/lib/tracking/camera';
 import { initHandLandmarker } from '@/lib/tracking/landmarker';
 import { captureBoothKeyFromUrl } from '@/lib/upload/boothKey';
 import {
@@ -23,6 +24,7 @@ import {
   UploadFailedError,
   withHardTimeout,
 } from '@/lib/upload/uploadStrip';
+import { CoverScreen } from './CoverScreen';
 import { QrScreen } from './QrScreen';
 import { SavingScreen } from './SavingScreen';
 import { ShootScreen } from './ShootScreen';
@@ -43,19 +45,26 @@ export default function Booth() {
   const [queued, setQueued] = useState(0);
   const savedSession = useRef(0);
   const stripUrlRef = useRef<string | null>(null);
+  const lastActivity = useRef(0);
+  const markActivity = useCallback(() => {
+    lastActivity.current = Date.now();
+  }, []);
   // Operator marker only (bezel corner); guest copy never changes.
   const key = useSyncExternalStore(subscribeKeyStatus, keyStatus, () => 'ok' as const);
 
-  // Mount: booth key, background queue flush, and warm camera + model for the Shoot screen.
+  // Mount: booth key, background queue flush, and warm the hand model. The camera is
+  // NOT opened here: it only runs on the Shoot screen (battery).
   useEffect(() => {
     captureBoothKeyFromUrl();
     refreshKeyStatus();
     initHandLandmarker().catch((err) => console.warn('hand model preload failed', err));
-    acquireCamera().catch(() => {
-      /* the Shoot screen reports "Kamera tidak bisa diakses" */
-    });
     return startQueueWorker(setQueued);
   }, []);
+
+  // Camera off on every screen except Shoot (cover, saving, QR): saves battery.
+  useEffect(() => {
+    if (state.screen !== 'shoot') releaseCamera();
+  }, [state.screen]);
 
   const save = useCallback(async (sessionId: number, shots: Shot[]) => {
     const date = new Date();
@@ -121,9 +130,9 @@ export default function Booth() {
     void save(state.sessionId, state.shots);
   }, [state, save]);
 
-  // Release the previous guest's strip preview once the next guest's Shoot screen is up.
+  // Release the previous guest's strip preview once back on the cover.
   useEffect(() => {
-    if (state.screen === 'shoot' && stripUrlRef.current) {
+    if (state.screen === 'start' && stripUrlRef.current) {
       URL.revokeObjectURL(stripUrlRef.current);
       stripUrlRef.current = null;
     }
@@ -141,10 +150,24 @@ export default function Booth() {
     return () => window.clearTimeout(t);
   }, [stallKey, stallSession]);
 
+  // A guest who pressed Mulai and walked away: back to the cover (camera off).
+  // Hands in frame (reported by ShootScreen) keep an active guest from being sent back.
+  const idleKey = state.screen === 'shoot' && !state.running ? state.sessionId : null;
+  useEffect(() => {
+    if (idleKey === null) return;
+    return startIdleTimer({
+      idleMs: CONFIG.shootIdleSec * 1000,
+      lastActivity: () => lastActivity.current,
+      onIdle: () => dispatch({ type: 'CANCEL_SHOOT', sessionId: idleKey }),
+    });
+  }, [idleKey]);
+
   const tray = <TrayIndicator size={queued} keyStatus={key} />;
   const finish = useCallback(() => dispatch({ type: 'FINISH' }), []);
 
   switch (state.screen) {
+    case 'start':
+      return <CoverScreen tray={tray} onBegin={() => dispatch({ type: 'BEGIN' })} />;
     case 'shoot': {
       const { sessionId } = state;
       return (
@@ -155,6 +178,7 @@ export default function Booth() {
           onStart={() => dispatch({ type: 'START_SEQUENCE' })}
           onShot={(shot) => dispatch({ type: 'SHOT_TAKEN', sessionId, shot })}
           onSequenceError={() => dispatch({ type: 'SEQUENCE_FAILED', sessionId })}
+          onActivity={markActivity}
           notice={state.notice === 'save-failed' ? 'Gagal menyimpan, coba lagi 🤏' : undefined}
         />
       );
