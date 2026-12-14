@@ -5,10 +5,8 @@ import { coverCrop } from './capture';
 import { retroFont } from './drawWindow';
 import { stripLayout, TASKBAR_STRIPE, type Rect } from './layout';
 
-// Win9x chrome only (matches drawWindow.ts).
-const SILVER_LIGHT = '#e4e6e8';
-const SILVER_MID = '#b4b8bd';
-const SILVER_DARK = '#7d828a';
+/** Thin frame line around each photo and across the top of the footer. */
+const FRAME_LINE = 2;
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -17,36 +15,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
-}
-
-function bevel(ctx: CanvasRenderingContext2D, r: Rect, b: number, inset = false) {
-  const [hi, lo] = inset ? [SILVER_DARK, SILVER_LIGHT] : [SILVER_LIGHT, SILVER_DARK];
-  ctx.fillStyle = hi;
-  ctx.fillRect(r.x, r.y, r.w, b);
-  ctx.fillRect(r.x, r.y, b, r.h);
-  ctx.fillStyle = lo;
-  ctx.fillRect(r.x, r.y + r.h - b, r.w, b);
-  ctx.fillRect(r.x + r.w - b, r.y, b, r.h);
-}
-
-function chromeButton(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, kind: 'min' | 'max' | 'close') {
-  ctx.fillStyle = SILVER_MID;
-  ctx.fillRect(x, y, s, s);
-  bevel(ctx, { x, y, w: s, h: s }, 3);
-  ctx.fillStyle = BRAND.obsidian;
-  ctx.strokeStyle = BRAND.obsidian;
-  const p = Math.round(s * 0.28);
-  if (kind === 'min') ctx.fillRect(x + p, y + s - p - 5, s - p * 2 - 6, 6);
-  else if (kind === 'max') ctx.strokeRect(x + p, y + p, s - p * 2, s - p * 2);
-  else {
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x + p, y + p);
-    ctx.lineTo(x + s - p, y + s - p);
-    ctx.moveTo(x + s - p, y + p);
-    ctx.lineTo(x + p, y + s - p);
-    ctx.stroke();
-  }
 }
 
 function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: number, ih: number, r: Rect) {
@@ -86,31 +54,16 @@ export async function composeStrip(shots: Shot[], code: string, date: Date): Pro
   ctx.fillStyle = BRAND.obsidian;
   ctx.fillRect(0, 0, L.width, L.height);
 
+  // Minimal frames on a black base: a small caption over each photo and a thin
+  // Cloud Mist outline around it. No window chrome.
   for (let i = 0; i < 3; i++) {
     const tb = L.titleBars[i];
     const ph = L.photos[i];
-    // Window frame around title bar + photo, with hard Win9x shadow.
-    const frame: Rect = { x: tb.x - 8, y: tb.y - 8, w: tb.w + 16, h: tb.h + ph.h + 16 };
-    ctx.fillStyle = BRAND.oxblood;
-    ctx.fillRect(frame.x + 12, frame.y + 12, frame.w, frame.h);
-    ctx.fillStyle = SILVER_MID;
-    ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
-    bevel(ctx, frame, 4);
-
-    ctx.fillStyle = BRAND.vermilion;
-    ctx.fillRect(tb.x, tb.y, tb.w, tb.h);
-    ctx.fillStyle = BRAND.oxblood;
-    ctx.fillRect(tb.x, tb.y + tb.h - 4, tb.w, 4);
-    const bs = tb.h - 20;
-    const by = tb.y + 10;
-    chromeButton(ctx, tb.x + tb.w - 10 - bs, by, bs, 'close');
-    chromeButton(ctx, tb.x + tb.w - 10 - bs * 2 - 8, by, bs, 'max');
-    chromeButton(ctx, tb.x + tb.w - 10 - bs * 3 - 16, by, bs, 'min');
-    ctx.fillStyle = BRAND.ivory;
-    ctx.font = `54px ${retro}`;
+    ctx.fillStyle = BRAND.cloudMist;
+    ctx.font = `48px ${retro}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(titleText(i + 1), tb.x + 20, tb.y + tb.h / 2 + 2);
+    ctx.fillText(titleText(i + 1), tb.x, tb.y + tb.h / 2);
 
     const img = imgs[i];
     if (img) drawCover(ctx, img, img.naturalWidth, img.naturalHeight, ph);
@@ -118,16 +71,15 @@ export async function composeStrip(shots: Shot[], code: string, date: Date): Pro
       ctx.fillStyle = BRAND.cocoa;
       ctx.fillRect(ph.x, ph.y, ph.w, ph.h);
     }
-    bevel(ctx, { x: ph.x - 4, y: ph.y - 4, w: ph.w + 8, h: ph.h + 8 }, 4, true);
+    ctx.strokeStyle = BRAND.cloudMist;
+    ctx.lineWidth = FRAME_LINE;
+    ctx.strokeRect(ph.x - FRAME_LINE / 2, ph.y - FRAME_LINE / 2, ph.w + FRAME_LINE, ph.h + FRAME_LINE);
   }
 
-  // Taskbar: Obsidian-on-Oxblood panel so the white logo sits on a dark brand colour.
+  // Footer on the same black base: one thin Vermilion rule, then logo, code and date.
   const t = L.taskbar;
-  ctx.fillStyle = BRAND.oxblood;
-  ctx.fillRect(t.x, t.y, t.w, t.h);
-  bevel(ctx, t, 6);
   ctx.fillStyle = BRAND.vermilion;
-  ctx.fillRect(t.x + TASKBAR_STRIPE.inset, t.y + TASKBAR_STRIPE.inset, t.w - TASKBAR_STRIPE.inset * 2, TASKBAR_STRIPE.h);
+  ctx.fillRect(t.x, t.y + TASKBAR_STRIPE.inset, t.w, TASKBAR_STRIPE.h);
 
   if (logo) ctx.drawImage(logo, L.logo.x, L.logo.y, L.logo.w, L.logo.h);
   else console.warn('strip: logo failed to load, composing without it');

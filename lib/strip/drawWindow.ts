@@ -1,22 +1,5 @@
 import { BRAND } from '@/lib/brand';
 import type { WindowRect } from '@/lib/tracking/geometry';
-import { quantize } from './retroPalette';
-
-/** Content is sampled at 1/PIXEL of the window's pixel size, then scaled back up. */
-const PIXEL = 8;
-
-// Win9x window chrome only (bevel, buttons). Never used for camera pixels.
-const SILVER_LIGHT = '#e4e6e8';
-const SILVER_MID = '#b4b8bd';
-const SILVER_DARK = '#7d828a';
-
-let scratch: HTMLCanvasElement | null = null;
-function scratchCanvas(w: number, h: number) {
-  if (!scratch) scratch = document.createElement('canvas');
-  if (scratch.width !== w) scratch.width = w;
-  if (scratch.height !== h) scratch.height = h;
-  return scratch;
-}
 
 let fontFamily: string | null = null;
 /** next/font hashes the family name; read it from the CSS variable once. */
@@ -29,159 +12,53 @@ export function retroFont(): string {
   return fontFamily;
 }
 
-/** Window chrome sizes in canvas pixels for a canvas of width W. */
-export function chromeMetrics(W: number, hPx: number) {
-  const bevel = Math.max(2, Math.round(W / 640));
-  const titleH = Math.max(14, Math.round(Math.min(hPx * 0.13, W * 0.028)));
-  return { bevel, titleH };
+/** CCTV-style label for the box: local time HH:MM:SS. */
+export function boxLabel(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-function bevelBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, b: number, inset = false) {
-  const [hi, lo] = inset ? [SILVER_DARK, SILVER_LIGHT] : [SILVER_LIGHT, SILVER_DARK];
-  ctx.fillStyle = hi;
-  ctx.fillRect(x, y, w, b);
-  ctx.fillRect(x, y, b, h);
-  ctx.fillStyle = lo;
-  ctx.fillRect(x, y + h - b, w, b);
-  ctx.fillRect(x + w - b, y, b, h);
-}
-
-function drawButton(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, kind: 'min' | 'max' | 'close', b: number) {
-  ctx.fillStyle = SILVER_MID;
-  ctx.fillRect(x, y, s, s);
-  bevelBox(ctx, x, y, s, s, Math.max(1, Math.round(b / 2)));
-  ctx.fillStyle = BRAND.obsidian;
-  const g = Math.max(1, Math.round(s / 9)); // glyph stroke
-  const pad = Math.round(s * 0.28);
-  const inner = s - pad * 2;
-  if (kind === 'min') {
-    ctx.fillRect(x + pad, y + s - pad - g, Math.round(inner * 0.7), g * 1.5);
-  } else if (kind === 'max') {
-    ctx.fillRect(x + pad, y + pad, inner, g * 2);
-    ctx.fillRect(x + pad, y + pad, g, inner);
-    ctx.fillRect(x + pad + inner - g, y + pad, g, inner);
-    ctx.fillRect(x + pad, y + pad + inner - g, inner, g);
-  } else {
-    ctx.save();
-    ctx.strokeStyle = BRAND.obsidian;
-    ctx.lineWidth = g * 1.4;
-    ctx.lineCap = 'square';
-    ctx.beginPath();
-    ctx.moveTo(x + pad, y + pad);
-    ctx.lineTo(x + s - pad, y + s - pad);
-    ctx.moveTo(x + s - pad, y + pad);
-    ctx.lineTo(x + pad, y + s - pad);
-    ctx.stroke();
-    ctx.restore();
-  }
+/** Stroke and label sizes in canvas pixels for a canvas of width W. */
+export function boxMetrics(W: number) {
+  const line = Math.max(2, Math.round(W / 400));
+  const labelH = Math.max(14, Math.round(W * 0.026));
+  return { line, labelH };
 }
 
 /**
- * Draws a rotated Windows 9x style window onto ctx (canvas sized to the video frame).
- * `rect` is in display coordinates. When `mirrored`, the display is the video
- * flipped horizontally, so display x maps to source x = W - x.
+ * Draws the held "detection box": a thin Vermilion outline, rotated with the hands,
+ * with a small CCTV-style label tab on its top-left corner. The camera image inside
+ * stays untouched (sharp). `rect` is in display coordinates of a canvas sized to the
+ * video frame.
  */
-export function drawRetroWindow(
-  ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement | null,
-  rect: WindowRect,
-  title: string,
-  mirrored: boolean,
-): void {
+export function drawDetectionBox(ctx: CanvasRenderingContext2D, rect: WindowRect, label: string): void {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
-  const cx = rect.cx * W;
-  const cy = rect.cy * H;
   const w = Math.round(rect.w * W);
   const h = Math.round(rect.h * H);
   if (w < 8 || h < 8) return;
-  const { bevel, titleH } = chromeMetrics(W, h);
+  const { line, labelH } = boxMetrics(W);
   const x0 = -w / 2;
   const y0 = -h / 2;
 
-  // Content area in window-local coordinates.
-  const lx = x0 + bevel * 2;
-  const ly = y0 + bevel * 2 + titleH;
-  const lw = w - bevel * 4;
-  const lh = h - bevel * 4 - titleH;
-
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.translate(rect.cx * W, rect.cy * H);
   ctx.rotate(rect.angle);
 
-  // Hard offset shadow, Win9x style.
-  const sh = bevel * 3;
-  ctx.fillStyle = 'rgba(17,17,20,0.55)';
-  ctx.fillRect(x0 + sh, y0 + sh, w, h);
+  ctx.strokeStyle = BRAND.vermilion;
+  ctx.lineWidth = line;
+  ctx.strokeRect(x0 + line / 2, y0 + line / 2, w - line, h - line);
 
-  // Frame.
-  ctx.fillStyle = SILVER_MID;
-  ctx.fillRect(x0, y0, w, h);
-  bevelBox(ctx, x0, y0, w, h, bevel);
-
-  // Content: the video under the content area, pixelated and quantized.
-  const sw = Math.max(1, Math.round(lw / PIXEL));
-  const shh = Math.max(1, Math.round(lh / PIXEL));
-  const ready = video && video.readyState >= 2 && video.videoWidth > 0;
-  if (ready && lw > 0 && lh > 0) {
-    const small = scratchCanvas(sw, shh);
-    const sctx = small.getContext('2d', { willReadFrequently: true });
-    if (sctx) {
-      sctx.setTransform(1, 0, 0, 1, 0, 0);
-      sctx.imageSmoothingEnabled = true;
-      // Map display space into the content's local frame, scaled down.
-      sctx.scale(sw / lw, shh / lh);
-      sctx.translate(-lx, -ly);
-      sctx.rotate(-rect.angle);
-      sctx.translate(-cx, -cy);
-      if (mirrored) {
-        sctx.translate(W, 0);
-        sctx.scale(-1, 1);
-      }
-      sctx.drawImage(video, 0, 0, W, H);
-      sctx.setTransform(1, 0, 0, 1, 0, 0);
-      const img = sctx.getImageData(0, 0, sw, shh);
-      quantize(img);
-      sctx.putImageData(img, 0, 0);
-      const prev = ctx.imageSmoothingEnabled;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(small, 0, 0, sw, shh, lx, ly, lw, lh);
-      ctx.imageSmoothingEnabled = prev;
-    }
-  } else {
-    ctx.fillStyle = BRAND.obsidian;
-    ctx.fillRect(lx, ly, lw, lh);
-  }
-  bevelBox(ctx, lx - bevel, ly - bevel, lw + bevel * 2, lh + bevel * 2, bevel, true);
-
-  // Title bar.
-  const tx = x0 + bevel * 2;
-  const ty = y0 + bevel * 2;
-  const tw = w - bevel * 4;
-  ctx.fillStyle = BRAND.vermilion;
-  ctx.fillRect(tx, ty, tw, titleH);
-  ctx.fillStyle = BRAND.oxblood;
-  ctx.fillRect(tx, ty + titleH - Math.max(1, Math.round(bevel / 2)), tw, Math.max(1, Math.round(bevel / 2)));
-
-  const bs = titleH - bevel * 2;
-  const gap = Math.max(1, Math.round(bevel / 2));
-  const bx = tx + tw - bevel - bs;
-  const by = ty + bevel;
-  drawButton(ctx, bx, by, bs, 'close', bevel);
-  drawButton(ctx, bx - bs - gap * 3, by, bs, 'max', bevel);
-  drawButton(ctx, bx - (bs + gap) * 2 - gap * 2, by, bs, 'min', bevel);
-
-  const textMaxW = bx - (bs + gap) * 2 - gap * 3 - (tx + bevel * 3);
-  if (textMaxW > 10) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(tx, ty, bevel * 3 + textMaxW, titleH);
-    ctx.clip();
+  if (label) {
+    ctx.font = `${Math.round(labelH * 0.9)}px ${retroFont()}`;
+    const padX = Math.round(labelH * 0.3);
+    const tabW = Math.min(w, Math.ceil(ctx.measureText(label).width) + padX * 2);
+    ctx.fillStyle = BRAND.vermilion;
+    ctx.fillRect(x0, y0 - labelH, tabW, labelH);
     ctx.fillStyle = BRAND.ivory;
-    ctx.font = `${Math.round(titleH * 0.9)}px ${retroFont()}`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, tx + bevel * 3, ty + titleH / 2 + 1);
-    ctx.restore();
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x0 + padX, y0 - labelH / 2 + 1, tabW - padX * 2);
   }
 
   ctx.restore();

@@ -11,3 +11,11 @@ describe('compose helpers', () => {
     expect(titleText(3)).toBe('foto_03.jpeg');
   });
 });
+
+describe('detection box label', () => {
+  it('is local time HH:MM:SS, zero padded', async () => {
+    const { boxLabel } = await import('@/lib/strip/drawWindow');
+    expect(boxLabel(new Date(2026, 11, 12, 9, 5, 7))).toBe('09:05:07');
+    expect(boxLabel(new Date(2026, 11, 12, 19, 9, 49))).toBe('19:09:49');
+  });
+});

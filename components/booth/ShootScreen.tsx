@@ -24,8 +24,6 @@ type ShootScreenProps = {
   tray?: ReactNode;
 };
 
-/** Window title drawn above the live video (and into each captured photo). */
-const WINDOW_TITLE = 'favourite_person.jpeg';
 
 export function ShootScreen({
   sessionId,
@@ -45,7 +43,6 @@ export function ShootScreen({
   const [thumbs, setThumbs] = useState<string[]>([]);
 
   // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
-  const titleRef = useRef(WINDOW_TITLE);
   const runningRef = useRef(running);
   const onStartRef = useRef(onStart);
   const onShotRef = useRef(onShot);
@@ -63,7 +60,7 @@ export function ShootScreen({
     if (!runningRef.current) onStartRef.current();
   });
 
-  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef: startRef });
+  const windowRef = useShootOverlay({ videoRef, canvasRef, handsRef, runningRef, onPinchRef: startRef });
 
   // Clear the slots for a new guest or a new run (state reset during render, not in an effect).
   const [prev, setPrev] = useState({ sessionId, running });
@@ -119,7 +116,7 @@ export function ShootScreen({
         // Aspect of the box the video is shown in (object-fit: cover); 16:9 by design.
         const aspect = video && video.clientHeight > 0 ? video.clientWidth / video.clientHeight : 16 / 9;
         const dataUrl = captureOrPlaceholder(
-          () => captureFrame(video, windowRef.current, titleRef.current, aspect),
+          () => captureFrame(video, windowRef.current, aspect),
           () => placeholderFrame(aspect),
           (err) => {
             if (captureErrorLogged) return;

@@ -2,7 +2,7 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { BRAND } from '@/lib/brand';
 import { coverCrop } from '@/lib/strip/capture';
-import { drawRetroWindow } from '@/lib/strip/drawWindow';
+import { boxLabel, drawDetectionBox } from '@/lib/strip/drawWindow';
 import { createPinchDetector, type Pt } from '@/lib/tracking/pinch';
 import { windowFromOneHand, windowFromTwoHands, type WindowRect } from '@/lib/tracking/geometry';
 import { createSmoother } from '@/lib/tracking/smoothing';
@@ -72,11 +72,10 @@ export function useShootOverlay(opts: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   handsRef: MutableRefObject<HandsData>;
   runningRef: MutableRefObject<boolean>;
-  titleRef: MutableRefObject<string>;
   onPinchRef: MutableRefObject<() => void>;
 }): MutableRefObject<WindowRect | null> {
   const windowRef = useRef<WindowRect | null>(null);
-  const { videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef } = opts;
+  const { videoRef, canvasRef, handsRef, runningRef, onPinchRef } = opts;
 
   useEffect(() => {
     const smoother = createSmoother();
@@ -110,12 +109,12 @@ export function useShootOverlay(opts: {
       if (state.fired && !runningRef.current) onPinchRef.current();
 
       ctx.clearRect(0, 0, w, h);
-      if (rect) drawRetroWindow(ctx, video, rect, titleRef.current, true);
+      if (rect) drawDetectionBox(ctx, rect, boxLabel());
       if (p && state.closed && !runningRef.current) drawRing(ctx, p.tip, state.progress);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [videoRef, canvasRef, handsRef, runningRef, titleRef, onPinchRef]);
+  }, [videoRef, canvasRef, handsRef, runningRef, onPinchRef]);
 
   return windowRef;
 }
@@ -129,7 +128,6 @@ export function useShootOverlay(opts: {
 export function captureFrame(
   video: HTMLVideoElement | null,
   rect: WindowRect | null,
-  title: string,
   displayAspect: number,
 ): string {
   const { w, h } = frameSize(video);
@@ -150,7 +148,7 @@ export function captureFrame(
     ctx.fillRect(0, 0, w, h);
   }
   // The window is drawn in full-frame display coordinates (where the tips live).
-  if (rect) drawRetroWindow(ctx, live ? video : null, rect, title, true);
+  if (rect) drawDetectionBox(ctx, rect, boxLabel());
 
   // The cover crop is centred, so it is the same region in mirrored and source space.
   const { sx, sy, sw, sh } = coverCrop(w, h, displayAspect);
