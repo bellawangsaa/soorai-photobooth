@@ -355,7 +355,7 @@ test('countdown sits small in the corner, not over the guest', async ({ page }) 
   expect(box.y + box.height / 2).toBeLessThan(screen.y + screen.height * 0.25);
 });
 
-test('the red box is printed into every photo, even without hands in frame', async ({ page }) => {
+test('the red box is printed into every photo (inside the strip crop), even without hands in frame', async ({ page }) => {
   await mockUploadOk(page);
   await openBooth(page);
   await page.keyboard.press('Space');
@@ -373,7 +373,13 @@ test('the red box is printed into every photo, even without hands in frame', asy
       const d = ctx.getImageData(0, 0, c.width, c.height).data;
       let n = 0;
       // Vermilion #C72B08, allowing for JPEG error.
-      for (let i = 0; i < d.length; i += 4) if (d[i] > 160 && d[i + 1] < 90 && d[i + 2] < 60) n++;
+      // Only the centred 4:3 part counts: that is what the strip prints.
+      const x0 = Math.round((c.width - (c.height * 4) / 3) / 2);
+      for (let y = 0; y < c.height; y++)
+        for (let x = x0; x < c.width - x0; x++) {
+          const i = (y * c.width + x) * 4;
+          if (d[i] > 160 && d[i + 1] < 90 && d[i + 2] < 60) n++;
+        }
       return n;
     });
     expect(redPixels).toBeGreaterThan(500);

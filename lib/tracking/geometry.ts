@@ -45,7 +45,44 @@ export function boxForFrame(
   running: boolean,
   videoAspect: number,
 ): WindowRect | null {
-  if (tracked) return tracked;
-  if (!running) return null;
-  return lastTracked ?? defaultShotRect(videoAspect);
+  const box = tracked ?? (running ? (lastTracked ?? defaultShotRect(videoAspect)) : null);
+  // Always fitted to the printed area, so what the guest sees is what lands on the strip.
+  return box && fitToPrint(box, videoAspect);
+}
+
+/** Aspect of each photo on the strip (lib/strip/layout.ts: 1120x840). */
+const PRINT_ASPECT = 4 / 3;
+/** Gap kept between the box and the printed edge, and room above it for the time label. */
+const PRINT_MARGIN = 0.03;
+const LABEL_ROOM = 0.06;
+
+/**
+ * Shrinks and moves the box so all of it (rotation and time label included) sits inside
+ * the part of the frame that is printed on the strip: the centred 4:3 crop of the video.
+ * Without this, hands spread wide make a box larger than the print, and the strip crop
+ * cuts every red edge away.
+ */
+export function fitToPrint(r: WindowRect, videoAspect: number): WindowRect {
+  // Printed region in normalized units: full height, centred width.
+  const printW = Math.min(1, PRINT_ASPECT / videoAspect);
+  const x0 = (1 - printW) / 2;
+  const cos = Math.abs(Math.cos(r.angle));
+  const sin = Math.abs(Math.sin(r.angle));
+  const wH = r.w * videoAspect; // box width in height units
+  // Half extents of the rotated box: x as a fraction of width, y of height.
+  const ex = (wH * cos + r.h * sin) / 2 / videoAspect;
+  const ey = (wH * sin + r.h * cos) / 2;
+  const availX = printW / 2 - PRINT_MARGIN;
+  const availY = (1 - PRINT_MARGIN * 2 - LABEL_ROOM) / 2;
+  const s = Math.min(1, availX / ex, availY / ey);
+  const hx = ex * s;
+  const hy = ey * s;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  return {
+    cx: clamp(r.cx, x0 + PRINT_MARGIN + hx, 1 - x0 - PRINT_MARGIN - hx),
+    cy: clamp(r.cy, PRINT_MARGIN + LABEL_ROOM + hy, 1 - PRINT_MARGIN - hy),
+    w: r.w * s,
+    h: r.h * s,
+    angle: r.angle,
+  };
 }
