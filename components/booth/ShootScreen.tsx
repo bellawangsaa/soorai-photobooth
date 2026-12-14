@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CONFIG } from '@/lib/config';
-import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { runShotSequence } from '@/lib/shotSequence';
 import { canStartWithSpace } from '@/lib/tracking/spaceGate';
@@ -13,37 +12,29 @@ import { captureFrame, placeholderFrame, useShootOverlay } from './useShootOverl
 import styles from './booth.module.css';
 
 type ShootScreenProps = {
-  name: string;
   sessionId: number;
   running: boolean;
   onStart(): void;
   onShot(shot: Shot): void;
   /** The sequence rejected mid-run; the parent should reset so the guest can retry. */
   onSequenceError?(): void;
-  /** Escape on an idle screen: the guest wants to go back to Name. */
-  onCancel?(): void;
   /** Short note shown in place of the pinch hint (e.g. after a failed save). */
   notice?: string;
   /** Offline-queue tray, passed through to the Bezel. */
   tray?: ReactNode;
-  /** Hands are in frame (polled): the guest is still here, so the idle timer resets. */
-  onActivity?(): void;
 };
 
-/** How often hand presence is reported as activity. */
-const ACTIVITY_POLL_MS = 500;
+/** Window title drawn above the live video (and into each captured photo). */
+const WINDOW_TITLE = 'favourite_person.jpeg';
 
 export function ShootScreen({
-  name,
   sessionId,
   running,
   onStart,
   onShot,
   onSequenceError,
-  onCancel,
   notice,
   tray,
-  onActivity,
 }: ShootScreenProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -54,20 +45,14 @@ export function ShootScreen({
   const [thumbs, setThumbs] = useState<string[]>([]);
 
   // Latest props for the rAF loop, key handler and sequence, without re-subscribing.
-  const title = `${fileSafeName(name)}_favourite_person.jpeg`;
-  const titleRef = useRef(title);
+  const titleRef = useRef(WINDOW_TITLE);
   const runningRef = useRef(running);
   const onStartRef = useRef(onStart);
   const onShotRef = useRef(onShot);
   const onErrorRef = useRef(onSequenceError);
-  const onCancelRef = useRef(onCancel);
-  const onActivityRef = useRef(onActivity);
   const statusRef = useRef(status);
   useEffect(() => {
-    onCancelRef.current = onCancel;
-    onActivityRef.current = onActivity;
     statusRef.current = status;
-    titleRef.current = title;
     runningRef.current = running;
     onStartRef.current = onStart;
     onShotRef.current = onShot;
@@ -87,13 +72,9 @@ export function ShootScreen({
     setPrev({ sessionId, running });
   }
 
-  // Space is the fallback trigger; Escape (only while idle) goes back to Name.
+  // Space is the fallback trigger.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (!runningRef.current) onCancelRef.current?.();
-        return;
-      }
       if (e.code !== 'Space' && e.key !== ' ') return;
       e.preventDefault();
       if (e.repeat) return;
@@ -104,14 +85,6 @@ export function ShootScreen({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  // Hands in frame count as activity (the overlay loop already reads handsRef every frame).
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      if (handsRef.current.tips.length > 0) onActivityRef.current?.();
-    }, ACTIVITY_POLL_MS);
-    return () => window.clearInterval(t);
-  }, [handsRef]);
 
   useEffect(() => {
     if (!running) return;

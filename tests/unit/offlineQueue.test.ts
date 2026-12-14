@@ -16,7 +16,6 @@ function stubStorage(store: Record<string, string>) {
 
 const item = (id: string, createdAt: number) => ({
   id,
-  name: 'Raff',
   blob: new Blob([`data-${id}`], { type: 'image/jpeg' }),
   createdAt,
 });
@@ -116,12 +115,12 @@ describe('offlineQueue hardening', () => {
     stubStorage({ 'booth-key': 'k' });
     await enqueue(item('a', 1));
     await flushQueue(async () => ({ url: 'u' }));
-    expect(readStripLog()).toEqual([expect.objectContaining({ name: 'Raff', id: 'a', status: 'uploaded' })]);
+    expect(readStripLog()).toEqual([expect.objectContaining({ id: 'a', status: 'uploaded' })]);
   });
 });
 
 describe('localFilename', () => {
-  it('formats local time', () => {
-    expect(localFilename('Raff', new Date(2026, 11, 5, 14, 30, 5))).toBe('raff_20261205-143005.jpg');
+  it('formats local time and the short strip code', () => {
+    expect(localFilename('aB3dE5fG7hJ9', new Date(2026, 11, 5, 14, 30, 5))).toBe('strip_20261205-143005_aB3dE5.jpg');
   });
 });

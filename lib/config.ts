@@ -8,8 +8,6 @@ export const CONFIG = {
   countdownSec: 3,
   shots: 3,
   qrSeconds: 60,
-  // Shoot screen with no sequence started for this long returns to Name (guest walked away).
-  shootIdleSec: 60,
   uploadRetries: 3,
   uploadBudgetMs: 10000,
   // Whole save (upload + its retries) gives up after this and takes the offline path.
@@ -22,6 +20,5 @@ export const CONFIG = {
   windowMinW: 0.15,
   windowMaxW: 0.9,
   oneHandWindowW: 0.3,
-  nameMax: 20,
   maxUploadBytes: 3_000_000,
 } as const;

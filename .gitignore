@@ -39,6 +39,5 @@ npm-debug.log*
 Moodboard*.png
 BTV Logo white.png
 
-# downloaded strips / exported booth log
+# downloaded strips
 /downloads/
-strip-log.json

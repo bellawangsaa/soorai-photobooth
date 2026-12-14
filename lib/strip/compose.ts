@@ -1,6 +1,5 @@
 import { BRAND } from '@/lib/brand';
 import { CONFIG } from '@/lib/config';
-import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { coverCrop } from './capture';
 import { retroFont } from './drawWindow';
@@ -18,11 +17,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
-}
-
-function sansFont(): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim();
-  return v ? `${v}, system-ui, sans-serif` : 'system-ui, sans-serif';
 }
 
 function bevel(ctx: CanvasRenderingContext2D, r: Rect, b: number, inset = false) {
@@ -61,8 +55,8 @@ function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: nu
 }
 
 /** Title bar text of photo n (1-based). */
-export function titleText(name: string, n: number): string {
-  return `${fileSafeName(name)}_0${n}.jpeg`;
+export function titleText(n: number): string {
+  return `foto_0${n}.jpeg`;
 }
 
 /** DD.MM.YYYY from the local date. */
@@ -71,14 +65,11 @@ export function formatDate(d: Date): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
-export async function composeStrip(shots: Shot[], name: string, date: Date): Promise<Blob> {
+/** `code` is the short strip code (see stripCode) printed in the taskbar for staff lookup. */
+export async function composeStrip(shots: Shot[], code: string, date: Date): Promise<Blob> {
   const L = stripLayout();
   const retro = retroFont();
-  const sans = sansFont();
-  await Promise.all([
-    document.fonts.load(`40px ${retro}`),
-    document.fonts.load(`800 40px ${sans}`),
-  ]).catch((err) => console.warn('strip: font preload failed, using fallback fonts', err));
+  await document.fonts.load(`40px ${retro}`).catch((err) => console.warn('strip: font preload failed, using fallback fonts', err));
   await document.fonts.ready;
 
   const [logo, ...imgs] = await Promise.all([
@@ -119,7 +110,7 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
     ctx.font = `54px ${retro}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(titleText(name, i + 1), tb.x + 20, tb.y + tb.h / 2 + 2);
+    ctx.fillText(titleText(i + 1), tb.x + 20, tb.y + tb.h / 2 + 2);
 
     const img = imgs[i];
     if (img) drawCover(ctx, img, img.naturalWidth, img.naturalHeight, ph);
@@ -144,15 +135,8 @@ export async function composeStrip(shots: Shot[], name: string, date: Date): Pro
   ctx.fillStyle = BRAND.ivory;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.font = `800 72px ${sans}`;
-  const n = L.name;
-  let chars = Array.from(name);
-  const truncated = () => `${chars.join('')}…`;
-  if (ctx.measureText(name).width > n.w) {
-    while (chars.length > 1 && ctx.measureText(truncated()).width > n.w) chars = chars.slice(0, -1);
-  }
-  const label = chars.length === Array.from(name).length ? name : truncated();
-  ctx.fillText(label, n.x, n.y + n.h / 2);
+  ctx.font = `88px ${retro}`;
+  ctx.fillText(`#${code}`, L.code.x, L.code.y + L.code.h / 2);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = BRAND.cloudMist;

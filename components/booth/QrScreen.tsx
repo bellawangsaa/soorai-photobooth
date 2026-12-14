@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { BRAND } from '@/lib/brand';
 import { secondsLeft } from '@/lib/deadline';
-import { fileSafeName } from '@/lib/name';
 import { Bezel } from './Bezel';
 import { DigitalClock } from './DigitalClock';
 import { RetroWindow } from './RetroWindow';
@@ -11,12 +10,13 @@ import styles from './screens.module.css';
 import booth from './booth.module.css';
 
 type QrScreenProps = {
-  name: string;
   /** Local object URL of the composed strip ('' if composing failed). */
   stripUrl: string;
   /** Download page URL; absent in offline mode. */
   pageUrl?: string;
-  /** Wall-clock ms when the screen returns to Name. */
+  /** Short strip code shown offline so staff can find the photo later. */
+  code?: string;
+  /** Wall-clock ms when the screen returns to Shoot for the next guest. */
   deadline: number;
   onFinish(): void;
   tray?: ReactNode;
@@ -24,7 +24,7 @@ type QrScreenProps = {
 
 const TICK_MS = 250;
 
-export function QrScreen({ name, stripUrl, pageUrl, deadline, onFinish, tray }: QrScreenProps) {
+export function QrScreen({ stripUrl, pageUrl, code, deadline, onFinish, tray }: QrScreenProps) {
   const [now, setNow] = useState(() => Date.now());
   const [qr, setQr] = useState<{ url: string; data: string } | null>(null);
   const left = secondsLeft(deadline, now);
@@ -62,7 +62,6 @@ export function QrScreen({ name, stripUrl, pageUrl, deadline, onFinish, tray }: 
   }, [pageUrl]);
 
   const offline = !pageUrl;
-  const file = fileSafeName(name);
 
   return (
     <div className={booth.stage} data-qr-screen data-offline={offline || undefined}>
@@ -75,7 +74,7 @@ export function QrScreen({ name, stripUrl, pageUrl, deadline, onFinish, tray }: 
                 <img
                   className={styles.strip}
                   src={stripUrl}
-                  alt={`Strip foto ${name}`}
+                  alt="Strip foto kamu"
                   width={1200}
                   height={3600}
                 />
@@ -90,12 +89,12 @@ export function QrScreen({ name, stripUrl, pageUrl, deadline, onFinish, tray }: 
               {offline ? (
                 <RetroWindow title="offline.txt" className={styles.offlineWin}>
                   <p className={styles.offlineText}>
-                    Internet lagi bermasalah. Foto layar ini, atau minta fotomu ke panitia dengan nama{' '}
-                    <strong translate="no">{name}</strong>
+                    Internet lagi bermasalah. Foto layar ini, atau minta fotomu ke panitia dengan kode{' '}
+                    <strong translate="no">{code}</strong>
                   </p>
                 </RetroWindow>
               ) : (
-                <RetroWindow title={`${file}_qr.png`} className={styles.qrWin} bodyClassName={styles.qrBody}>
+                <RetroWindow title="fotomu_qr.png" className={styles.qrWin} bodyClassName={styles.qrBody}>
                   {qr && qr.url === pageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- generated data URL
                     <img className={styles.qrImage} src={qr.data} alt="QR" width={340} height={340} />

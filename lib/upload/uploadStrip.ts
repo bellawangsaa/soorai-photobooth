@@ -39,6 +39,11 @@ export function newStripId(): string {
   return Array.from(bytes, (b) => ALPHABET[b & 63]).join('');
 }
 
+/** Short code printed on the strip and shown offline; staff match it to strips/<id>.jpg by prefix. */
+export function stripCode(id: string): string {
+  return id.slice(0, 6);
+}
+
 /**
  * What `upload()` from @vercel/blob/client does, but with the token request under our
  * control: 2.9.0's `upload()` does not pass `abortSignal` to the token fetch, and hides

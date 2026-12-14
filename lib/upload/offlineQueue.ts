@@ -1,13 +1,11 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { CONFIG } from '@/lib/config';
-import { fileSafeName } from '@/lib/name';
 import { isKeyRejected, markKeyAccepted, markKeyRejected } from './keyStatus';
 import { logStrip } from './stripLog';
-import { uploadWithRetry, UploadAuthFailedError, withHardTimeout } from './uploadStrip';
+import { stripCode, uploadWithRetry, UploadAuthFailedError, withHardTimeout } from './uploadStrip';
 
 export interface QueueItem {
   id: string;
-  name: string;
   blob: Blob;
   createdAt: number;
 }
@@ -16,7 +14,6 @@ export interface QueueItem {
 // some IndexedDB implementations (older Safari, fake-indexeddb under Node).
 interface StoredItem {
   id: string;
-  name: string;
   createdAt: number;
   bytes: ArrayBuffer;
   type: string;
@@ -32,7 +29,6 @@ async function queueKeys(): Promise<string[]> {
 export async function enqueue(item: QueueItem): Promise<void> {
   const stored: StoredItem = {
     id: item.id,
-    name: item.name,
     createdAt: item.createdAt,
     bytes: await item.blob.arrayBuffer(),
     type: item.blob.type,
@@ -67,7 +63,7 @@ async function runFlush(upload: Uploader, itemTimeoutMs: number): Promise<{ uplo
     }
     markKeyAccepted();
     await del(key(it.id));
-    logStrip({ name: it.name, id: it.id, status: 'uploaded' });
+    logStrip({ id: it.id, status: 'uploaded' });
     uploaded++;
   }
   return { uploaded, remaining: await queueSize() };
@@ -112,17 +108,18 @@ export function startQueueWorker(onChange: (size: number) => void): () => void {
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 
-export function localFilename(name: string, d: Date): string {
+/** e.g. strip_20261220-143205_aB3dE5.jpg — the code matches the one on the strip and offline screen. */
+export function localFilename(id: string, d: Date): string {
   const date = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`;
   const time = `${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-  return `${fileSafeName(name)}_${date}-${time}.jpg`;
+  return `strip_${date}-${time}_${stripCode(id)}.jpg`;
 }
 
-export function downloadLocally(blob: Blob, name: string, date: Date): void {
+export function downloadLocally(blob: Blob, id: string, date: Date): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = localFilename(name, date);
+  a.download = localFilename(id, date);
   a.style.display = 'none';
   document.body.appendChild(a);
   a.click();

@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { CONFIG } from '@/lib/config';
-import { startIdleTimer } from '@/lib/idleTimer';
 import { initialState, reducer, type Shot } from '@/lib/session';
 import { composeStrip } from '@/lib/strip/compose';
 import { acquireCamera } from '@/lib/tracking/camera';
@@ -18,12 +17,12 @@ import { downloadLocally, enqueue, queueSize, startQueueWorker } from '@/lib/upl
 import { logStrip } from '@/lib/upload/stripLog';
 import {
   newStripId,
+  stripCode,
   uploadWithRetry,
   UploadAuthFailedError,
   UploadFailedError,
   withHardTimeout,
 } from '@/lib/upload/uploadStrip';
-import { NameScreen } from './NameScreen';
 import { QrScreen } from './QrScreen';
 import { SavingScreen } from './SavingScreen';
 import { ShootScreen } from './ShootScreen';
@@ -44,10 +43,6 @@ export default function Booth() {
   const [queued, setQueued] = useState(0);
   const savedSession = useRef(0);
   const stripUrlRef = useRef<string | null>(null);
-  const lastActivity = useRef(0);
-  const markActivity = useCallback(() => {
-    lastActivity.current = Date.now();
-  }, []);
   // Operator marker only (bezel corner); guest copy never changes.
   const key = useSyncExternalStore(subscribeKeyStatus, keyStatus, () => 'ok' as const);
 
@@ -62,11 +57,13 @@ export default function Booth() {
     return startQueueWorker(setQueued);
   }, []);
 
-  const save = useCallback(async (sessionId: number, name: string, shots: Shot[]) => {
+  const save = useCallback(async (sessionId: number, shots: Shot[]) => {
     const date = new Date();
+    const id = newStripId();
+    const code = stripCode(id);
     let blob: Blob;
     try {
-      blob = await composeStrip(shots, name, date);
+      blob = await composeStrip(shots, code, date);
     } catch (err) {
       // Nothing was saved: send the same guest back to Shoot to retake.
       console.error('strip compose failed', err);
@@ -78,12 +75,11 @@ export default function Booth() {
     const stripUrl = URL.createObjectURL(blob);
     stripUrlRef.current = stripUrl;
 
-    const id = newStripId();
     try {
       // Hard deadline over the whole upload: whatever is still pending, go offline.
       await withHardTimeout(() => uploadWithRetry(blob, id), CONFIG.saveDeadlineMs);
       markKeyAccepted();
-      logStrip({ name, id, status: 'uploaded' }, date);
+      logStrip({ id, status: 'uploaded' }, date);
       dispatch({
         type: 'UPLOAD_OK',
         sessionId,
@@ -99,19 +95,19 @@ export default function Booth() {
       } else if (!(err instanceof UploadFailedError)) console.warn('upload did not finish', err);
     }
 
-    logStrip({ name, id, status: 'queued' }, date);
+    logStrip({ id, status: 'queued' }, date);
     try {
-      await withHardTimeout(() => enqueue({ id, name, blob, createdAt: date.getTime() }), ENQUEUE_TIMEOUT_MS);
+      await withHardTimeout(() => enqueue({ id, blob, createdAt: date.getTime() }), ENQUEUE_TIMEOUT_MS);
     } catch (err) {
       console.error('offline queue failed', err);
     }
     try {
-      downloadLocally(blob, name, date);
+      downloadLocally(blob, id, date);
     } catch (err) {
       console.error('local download failed', err);
     }
     // sessionId captured at upload start: the reducer drops it if the guest has moved on.
-    dispatch({ type: 'UPLOAD_OFFLINE', sessionId, stripUrl, now: Date.now() });
+    dispatch({ type: 'UPLOAD_OFFLINE', sessionId, stripUrl, code, now: Date.now() });
     // Keep the last known count if the queue can't be read.
     await withHardTimeout(() => queueSize(), ENQUEUE_TIMEOUT_MS).then(setQueued, (err) =>
       console.error('offline queue size failed', err),
@@ -122,12 +118,12 @@ export default function Booth() {
   useEffect(() => {
     if (state.screen !== 'uploading' || savedSession.current === state.sessionId) return;
     savedSession.current = state.sessionId;
-    void save(state.sessionId, state.name, state.shots);
+    void save(state.sessionId, state.shots);
   }, [state, save]);
 
-  // Release the previous guest's strip preview on return to Name.
+  // Release the previous guest's strip preview once the next guest's Shoot screen is up.
   useEffect(() => {
-    if (state.screen === 'name' && stripUrlRef.current) {
+    if (state.screen === 'shoot' && stripUrlRef.current) {
       URL.revokeObjectURL(stripUrlRef.current);
       stripUrlRef.current = null;
     }
@@ -145,49 +141,31 @@ export default function Booth() {
     return () => window.clearTimeout(t);
   }, [stallKey, stallSession]);
 
-  // A guest who entered a name and walked away must not leave it for the next guest.
-  const idleKey = state.screen === 'shoot' && !state.running ? state.sessionId : null;
-  // Hands in frame (reported by ShootScreen) keep an active guest from being sent back.
-  useEffect(() => {
-    if (idleKey === null) return;
-    return startIdleTimer({
-      idleMs: CONFIG.shootIdleSec * 1000,
-      lastActivity: () => lastActivity.current,
-      onIdle: () => dispatch({ type: 'CANCEL_SHOOT', sessionId: idleKey }),
-    });
-  }, [idleKey]);
-
   const tray = <TrayIndicator size={queued} keyStatus={key} />;
   const finish = useCallback(() => dispatch({ type: 'FINISH' }), []);
 
   switch (state.screen) {
-    case 'name':
-      return <NameScreen tray={tray} onSubmit={(name) => dispatch({ type: 'SUBMIT_NAME', name })} />;
     case 'shoot': {
       const { sessionId } = state;
       return (
         <ShootScreen
-          name={state.name}
           sessionId={sessionId}
           running={state.running}
           tray={tray}
           onStart={() => dispatch({ type: 'START_SEQUENCE' })}
           onShot={(shot) => dispatch({ type: 'SHOT_TAKEN', sessionId, shot })}
           onSequenceError={() => dispatch({ type: 'SEQUENCE_FAILED', sessionId })}
-          onCancel={() => dispatch({ type: 'CANCEL_SHOOT', sessionId })}
-          onActivity={markActivity}
           notice={state.notice === 'save-failed' ? 'Gagal menyimpan, coba lagi 🤏' : undefined}
         />
       );
     }
     case 'uploading':
-      return <SavingScreen tray={tray} name={state.name} shots={state.shots} />;
+      return <SavingScreen tray={tray} shots={state.shots} />;
     case 'qr':
       return (
         <QrScreen
           key={state.sessionId}
           tray={tray}
-          name={state.name}
           stripUrl={state.stripUrl}
           pageUrl={state.pageUrl}
           deadline={state.deadline}
@@ -199,8 +177,8 @@ export default function Booth() {
         <QrScreen
           key={state.sessionId}
           tray={tray}
-          name={state.name}
           stripUrl={state.stripUrl}
+          code={state.code}
           deadline={state.deadline}
           onFinish={finish}
         />

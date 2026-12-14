@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from '@playwright/test';
+import { test, expect, type Download, type Page, type Request } from '@playwright/test';
 
 const BLOB_API = /^https:\/\/vercel\.com\/api\/blob\//;
 const CORS = {
@@ -51,16 +51,23 @@ async function mockUploadDown(page: Page) {
   );
 }
 
-async function submitName(page: Page, name = 'Raff') {
+/** The booth opens straight on the Shoot screen (no name step). */
+async function openBooth(page: Page) {
   await page.goto('/?key=test');
-  const input = page.getByLabel('Nama kamu');
-  await expect(input).toBeFocused({ timeout: 20_000 });
-  await input.fill(name);
-  await input.press('Enter');
   await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   // Set by the Shoot screen's effects, which also attach the Space listener.
   await expect(page.locator('body[data-tracking]')).toBeAttached();
   await waitForSpaceReady(page);
+}
+
+/** Offline screen names the strip by its short code, and the local download carries the same code. */
+async function expectOfflineCodeMatches(page: Page, download: Promise<Download>) {
+  const text = page.getByText(/^Internet lagi bermasalah\. Foto layar ini, atau minta fotomu ke panitia dengan kode [A-Za-z0-9_-]{6}$/);
+  await expect(text).toBeVisible({ timeout: 25_000 });
+  const code = (await text.textContent())!.trim().slice(-6);
+  const file = (await download).suggestedFilename();
+  expect(file).toMatch(/^strip_\d{8}-\d{6}_[A-Za-z0-9_-]{6}\.jpg$/);
+  expect(file.endsWith(`_${code}.jpg`)).toBe(true);
 }
 
 /** Space is ignored until the video has frames (or the camera definitely failed). */
@@ -76,25 +83,16 @@ async function waitForSpaceReady(page: Page) {
   );
 }
 
-test('home shows logo and name form', async ({ page }) => {
+test('home opens straight on the Shoot screen with the logo', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('img', { name: /Beyond The Visual/ }).first()).toBeVisible();
-  await expect(page.getByLabel('Nama kamu')).toBeVisible();
-});
-
-test('empty name shows inline validation', async ({ page }) => {
-  await page.goto('/');
-  const input = page.getByLabel('Nama kamu');
-  await expect(input).toBeFocused({ timeout: 20_000 });
-  await input.press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'Tulis nama kamu dulu, ya.' })).toBeVisible();
-  await expect(page.getByLabel('Nama kamu')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
+  await expect(page.getByLabel('Nama kamu')).toHaveCount(0);
 });
 
 test('logo never sits inside an animated or filtered layer', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   const logos = page.getByRole('img', { name: /Beyond The Visual/ });
   expect(await logos.count()).toBeGreaterThan(0);
   for (const logo of await logos.all()) {
@@ -112,46 +110,27 @@ test('logo never sits inside an animated or filtered layer', async ({ page }) =>
   }
 });
 
-test('Escape on an idle Shoot screen returns to Name', async ({ page }) => {
-  await submitName(page);
-  await page.keyboard.press('Escape');
-  const input = page.getByLabel('Nama kamu');
-  await expect(input).toBeVisible();
-  await expect(input).toHaveValue('');
-  await expect(input).toBeFocused();
-  await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
-});
-
-test('idle Shoot screen returns to Name after 60 s', async ({ page }) => {
-  await page.clock.install();
-  await submitName(page);
-  await page.clock.fastForward(59_000);
-  await expect(page.locator('[data-shoot-screen]')).toBeVisible();
-  await page.clock.fastForward(2_000);
-  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 5_000 });
-});
-
 test('booth key is stored and removed from the URL', async ({ page }) => {
   await page.goto('/?key=test');
-  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/$/);
   expect(await page.evaluate(() => localStorage.getItem('booth-key'))).toBe('test');
 });
 
 test('tracking becomes ready with fake camera', async ({ page }) => {
-  await submitName(page);
+  await openBooth(page);
   await expect(page.locator('body[data-tracking="ready"]')).toBeAttached({ timeout: 20_000 });
 });
 
 test('no camera shows message @no-camera', async ({ page }) => {
-  await submitName(page);
+  await openBooth(page);
   await expect(page.locator('body[data-tracking="no-camera"]')).toBeAttached({ timeout: 20_000 });
   await expect(page.getByText('Kamera tidak bisa diakses')).toBeVisible();
 });
 
 test('no camera still completes the loop on Space @no-camera', async ({ page }) => {
   await mockUploadOk(page);
-  await submitName(page);
+  await openBooth(page);
   await expect(page.getByText('Kamera tidak bisa diakses')).toBeVisible({ timeout: 20_000 });
   await page.keyboard.press('Space');
   await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
@@ -159,7 +138,7 @@ test('no camera still completes the loop on Space @no-camera', async ({ page }) 
 
 test('full loop online', async ({ page }) => {
   const puts = await mockUploadOk(page);
-  await submitName(page);
+  await openBooth(page);
   await page.keyboard.press('Space');
 
   await expect(page.locator('[data-slot-filled]')).toHaveCount(1, { timeout: 15_000 });
@@ -193,41 +172,38 @@ test('full loop online', async ({ page }) => {
   await expect(page.locator('[data-shoot-screen]')).toHaveCount(0);
   expect(puts).toHaveLength(1);
 
+  // Next guest: straight back to a fresh Shoot screen.
   await page.getByRole('button', { name: 'Selesai' }).click();
-  const input = page.getByLabel('Nama kamu');
-  await expect(input).toBeVisible();
-  await expect(input).toHaveValue('');
-  await expect(input).toBeFocused();
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible();
+  await expect(page.locator('[data-slot-filled]')).toHaveCount(0);
+  await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
 });
 
 test('offline mode', async ({ page }) => {
   await mockUploadDown(page);
-  await submitName(page);
+  await openBooth(page);
   const download = page.waitForEvent('download', { timeout: 30_000 });
   await page.keyboard.press('Space');
-  await expect(
-    page.getByText('Internet lagi bermasalah. Foto layar ini, atau minta fotomu ke panitia dengan nama Raff'),
-  ).toBeVisible({ timeout: 25_000 });
-  expect((await download).suggestedFilename()).toMatch(/^raff_\d{8}-\d{6}\.jpg$/);
+  await expectOfflineCodeMatches(page, download);
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
   await expect(page.getByRole('status', { name: /menunggu diunggah/ })).toBeVisible();
 });
 
-test('timer returns to name', async ({ page }) => {
+test('QR timer returns to a fresh Shoot screen after 60 s', async ({ page }) => {
   await page.clock.install();
   await mockUploadOk(page);
-  await submitName(page);
+  await openBooth(page);
   await page.keyboard.press('Space');
   await expect(page.locator('img[alt="QR"]')).toBeVisible({ timeout: 25_000 });
   await page.clock.fastForward(61_000);
-  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('img[alt="QR"]')).toHaveCount(0);
 });
 
 test('hand model fails but the camera works: real photos via Space, no camera error (I1)', async ({ page }) => {
   await page.route('**/models/hand_landmarker.task', (route) => route.fulfill({ status: 404, body: '' }));
   await mockUploadOk(page);
-  await submitName(page);
+  await openBooth(page);
   await expect(page.locator('body[data-tracking="no-tracking"]')).toBeAttached({ timeout: 20_000 });
   await expect(page.getByText('Tekan spasi untuk foto')).toBeVisible();
   await expect(page.getByText('Kamera tidak bisa diakses')).toHaveCount(0);
@@ -258,7 +234,7 @@ test('hand model fails but the camera works: real photos via Space, no camera er
 
 test('no booth key stored: operator KEY marker shows at load (I2)', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByLabel('Nama kamu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-shoot-screen]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-key-status="missing"]')).toBeVisible();
   await expect(page.locator('[data-key-status="missing"]')).toHaveText('KEY ✗');
 });
@@ -269,19 +245,17 @@ test('rejected booth key: one token request, guest gets the offline path, KEY ma
     tokenRequests++;
     return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Unauthorized"}' });
   });
-  await submitName(page);
+  await openBooth(page);
   await expect(page.locator('[data-key-status]')).toHaveCount(0);
   const download = page.waitForEvent('download', { timeout: 30_000 });
   await page.keyboard.press('Space');
-  await expect(
-    page.getByText('Internet lagi bermasalah. Foto layar ini, atau minta fotomu ke panitia dengan nama Raff'),
-  ).toBeVisible({ timeout: 25_000 });
-  expect((await download).suggestedFilename()).toMatch(/^raff_\d{8}-\d{6}\.jpg$/);
+  await expectOfflineCodeMatches(page, download);
   await expect(page.locator('[data-key-status="rejected"]')).toBeVisible();
   // No retries on a 401 (the queue was empty at load, so this is the save alone).
   expect(tokenRequests).toBe(1);
-  // The persistent name -> id log has the queued strip.
+  // The persistent strip log has the queued strip (no guest name).
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('booth-strip-log') ?? '[]'));
-  expect(log).toEqual([expect.objectContaining({ name: 'Raff', status: 'queued' })]);
+  expect(log).toEqual([expect.objectContaining({ status: 'queued' })]);
+  expect(log[0]).not.toHaveProperty('name');
 });
 

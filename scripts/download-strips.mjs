@@ -3,55 +3,30 @@
 //
 //   vercel link                         (once, pick the soorai-photobooth project)
 //   vercel env pull .env.local          (gets BLOB_READ_WRITE_TOKEN)
-//   npm run download-strips             (-> downloads/strips/)
-//   npm run download-strips -- --log strip-log.json
+//   npm run download-strips             (-> downloads/strips/<date>_<id>.jpg)
 //
-// With --log (the booth's name log, exported per docs/operator.md) files are
-// named <date>_<guest-name>_<id>.jpg instead of <date>_<id>.jpg.
-// Files already in the folder are skipped, so it is safe to re-run.
+// A guest's 6-char strip code is the start of <id>. Files already in the folder
+// are skipped, so it is safe to re-run.
 import { list } from '@vercel/blob';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ID_RE = /^strips\/([A-Za-z0-9_-]{12})\.jpg$/;
 
-/** Filesystem-safe guest name: letters/digits/dash only, max 40 chars. */
-export function safeName(name) {
-  return name
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-}
-
-/** Map strip id -> guest name from the booth log (array of {name, id, at, status}). */
-export function namesFromLog(entries) {
-  const names = new Map();
-  if (!Array.isArray(entries)) return names;
-  for (const e of entries) {
-    if (e && typeof e.id === 'string' && typeof e.name === 'string') names.set(e.id, e.name);
-  }
-  return names;
-}
-
 /** Local filename for a blob, or null if the pathname is not a strip. */
-export function fileNameFor(pathname, uploadedAt, names) {
+export function fileNameFor(pathname, uploadedAt) {
   const m = ID_RE.exec(pathname);
   if (!m) return null;
-  const id = m[1];
   const date = new Date(uploadedAt).toISOString().slice(0, 10);
-  const name = names.has(id) ? safeName(names.get(id)) : '';
-  return name ? `${date}_${name}_${id}.jpg` : `${date}_${id}.jpg`;
+  return `${date}_${m[1]}.jpg`;
 }
 
 function parseArgs(argv) {
-  const args = { out: 'downloads/strips', log: null };
+  const args = { out: 'downloads/strips' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out') args.out = argv[++i];
-    else if (argv[i] === '--log') args.log = argv[++i];
   }
   return args;
 }
@@ -62,8 +37,7 @@ async function main() {
     console.error('Jalankan dulu: vercel link  lalu  vercel env pull .env.local');
     process.exit(1);
   }
-  const { out, log } = parseArgs(process.argv.slice(2));
-  const names = log ? namesFromLog(JSON.parse(await readFile(log, 'utf8'))) : new Map();
+  const { out } = parseArgs(process.argv.slice(2));
   await mkdir(out, { recursive: true });
 
   const blobs = [];
@@ -78,7 +52,7 @@ async function main() {
   let skipped = 0;
   let failed = 0;
   const queue = blobs
-    .map((b) => ({ url: b.url, file: fileNameFor(b.pathname, b.uploadedAt, names) }))
+    .map((b) => ({ url: b.url, file: fileNameFor(b.pathname, b.uploadedAt) }))
     .filter((b) => b.file);
 
   async function worker() {

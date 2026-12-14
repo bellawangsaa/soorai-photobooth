@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { fileSafeName } from '@/lib/name';
 import type { Shot } from '@/lib/session';
 import { Bezel } from './Bezel';
 import { RetroWindow } from './RetroWindow';
@@ -7,13 +6,12 @@ import styles from './screens.module.css';
 import booth from './booth.module.css';
 
 type SavingScreenProps = {
-  name: string;
   shots: Shot[];
   tray?: ReactNode;
 };
 
 /** "Menyimpan…" while the strip is composed and uploaded (up to ~10 s with retries). */
-export function SavingScreen({ name, shots, tray }: SavingScreenProps) {
+export function SavingScreen({ shots, tray }: SavingScreenProps) {
   return (
     <div className={booth.stage} data-saving-screen>
       <Bezel
@@ -36,7 +34,7 @@ export function SavingScreen({ name, shots, tray }: SavingScreenProps) {
               <h1 className={styles.saveHeading}>Menyimpan…</h1>
               <div>
                 <div className={styles.progressLabel} aria-hidden="true">
-                  <span translate="no">{`${fileSafeName(name)}_strip.jpg`}</span>
+                  <span translate="no">strip_fotomu.jpg</span>
                 </div>
                 <div className={styles.progress} role="progressbar" aria-label="Menyimpan foto">
                   <div className={styles.progressBlocks} />

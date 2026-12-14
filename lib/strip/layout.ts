@@ -7,7 +7,7 @@ export type StripLayout = {
   titleBars: Rect[];
   taskbar: Rect;
   logo: Rect;
-  name: Rect;
+  code: Rect;
   date: Rect;
 };
 
@@ -42,10 +42,10 @@ export function stripLayout(): StripLayout {
   const taskY = y - GUTTER + TASKBAR_GAP;
   const taskbar: Rect = { x: MARGIN, y: taskY, w: PHOTO_W, h: H - BOTTOM - taskY };
   const logo: Rect = { x: taskbar.x + PAD, y: taskbar.y + LOGO_TOP, w: LOGO_W, h: LOGO_H };
-  // Name and date sit below the logo with >= 40 px clearance (16 px minimum).
+  // Strip code and date sit below the logo with >= 40 px clearance (16 px minimum).
   const rowY = logo.y + logo.h + PAD;
   const rowH = taskbar.y + taskbar.h - PAD - rowY;
-  const name: Rect = { x: taskbar.x + PAD, y: rowY, w: 620, h: rowH };
-  const date: Rect = { x: name.x + name.w + PAD, y: rowY, w: taskbar.x + taskbar.w - PAD - (name.x + name.w + PAD), h: rowH };
-  return { width: W, height: H, photos, titleBars, taskbar, logo, name, date };
+  const code: Rect = { x: taskbar.x + PAD, y: rowY, w: 620, h: rowH };
+  const date: Rect = { x: code.x + code.w + PAD, y: rowY, w: taskbar.x + taskbar.w - PAD - (code.x + code.w + PAD), h: rowH };
+  return { width: W, height: H, photos, titleBars, taskbar, logo, code, date };
 }

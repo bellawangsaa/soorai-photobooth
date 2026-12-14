@@ -34,8 +34,8 @@ describe('stripLayout', () => {
     const stripeBottom = L.taskbar.y + TASKBAR_STRIPE.inset + TASKBAR_STRIPE.h;
     expect(L.logo.y - stripeBottom).toBeGreaterThanOrEqual(40);
   });
-  it('keeps name and date rows inside the taskbar and the canvas after the logo moved down', () => {
-    for (const r of [L.name, L.date]) {
+  it('keeps code and date rows inside the taskbar and the canvas after the logo moved down', () => {
+    for (const r of [L.code, L.date]) {
       expect(r.h).toBeGreaterThanOrEqual(120);
       expect(inside(r, canvas)).toBe(true);
       expect(r.y).toBeGreaterThanOrEqual(L.logo.y + L.logo.h + 40);
@@ -44,7 +44,7 @@ describe('stripLayout', () => {
   it('keeps the logo >= 48 px tall, inside the taskbar, 16 px from other content', () => {
     expect(L.logo.h).toBeGreaterThanOrEqual(48);
     expect(inside(L.logo, L.taskbar)).toBe(true);
-    for (const r of [L.name, L.date]) {
+    for (const r of [L.code, L.date]) {
       expect(inside(r, L.taskbar)).toBe(true);
       expect(gap(L.logo, r)).toBeGreaterThanOrEqual(16);
     }
